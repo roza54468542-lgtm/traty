@@ -950,7 +950,9 @@ function FirebaseStore(db){
       function keep(ref, onData){
         var i = un.length, tries = 0;
         function sub(){
-          un[i] = ref.onSnapshot(function(x){ tries = 0; onData(x); }, function(e){
+          var key = ref.path || ref.id;
+          un[i] = ref.onSnapshot(function(x){ tries = 0; DIAG[key] = x.metadata && x.metadata.fromCache ? 'из памяти' : 'ок'; if (ref === setD) DIAG.set = x.exists ? Object.keys(x.data() || {}).length + ' полей, старт ' + ((x.data() || {}).startBalance === undefined ? 'нет' : 'есть') : 'документа нет'; onData(x); }, function(e){
+            DIAG[key] = 'ошибка ' + (e && e.code || e); if (S.view === 'settings') render();
             if (tries === 0) dbErr(e);
             if (dead) return;
             tries++; setTimeout(function(){ if (!dead) sub(); }, Math.min(60000, 3000 * tries));
@@ -975,6 +977,7 @@ function FirebaseStore(db){
     setSettings: function(p){ return setD.set(p, {merge:true}); }
   };
 }
+var DIAG = {};
 function dbErr(e){
   var c = e && e.code;
   if (c === 'permission-denied') toast('Нет доступа к базе. Проверь, что твоя почта есть в правилах Firestore.', 4500);
@@ -1488,6 +1491,9 @@ function vSettings(){
     h += '<section class="card"><h2>Аккаунт</h2><div class="kv"><span>Вход</span><b style="overflow:hidden;text-overflow:ellipsis;min-width:0">' + esc(S.email) + '</b></div>' +
       '<div class="kv"><span>По умолчанию траты от</span><b>' + esc(PEOPLE[S.me].name) + '</b></div>' +
       '<div class="stack" style="margin-top:12px"><button class="btn danger" data-act="logout">Выйти</button></div></section>';
+    h += '<section class="card"><h2>Связь с базой</h2>' + Object.keys(DIAG).map(function(k){ return '<div class="kv"><span>' + esc(k) + '</span><b style="font-size:13px">' + esc(DIAG[k]) + '</b></div>'; }).join('') +
+      '<div class="kv"><span>Стартовая сумма в приложении</span><b>' + (S.settings.startBalance === undefined ? 'нет' : money(+S.settings.startBalance)) + '</b></div>' +
+      '<div class="kv"><span>Версия</span><b>v9</b></div></section>';
   }
   return h;
 }
