@@ -1,5 +1,5 @@
 // Офлайн-кэш приложения. При обновлении файлов поменяй номер версии.
-var CACHE = 'nashe-menyu-v5';
+var CACHE = 'nashe-menyu-v6';
 var SHELL = ['./', './index.html', './config.js', './dishes.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
@@ -28,7 +28,7 @@ self.addEventListener('fetch', function (e) {
 
   // Файлы приложения: сначала сеть (чтобы правки сразу появлялись), без сети — из кэша
   if (url.origin === self.location.origin) {
-    e.respondWith(fetch(req).then(function (res) { return put(req, res); }).catch(function () {
+    e.respondWith(fetch(url.href, { cache: 'no-cache', credentials: 'same-origin' }).then(function (res) { return put(req, res); }).catch(function () {
       return caches.match(req).then(function (m) { return m || caches.match('./index.html'); });
     }));
     return;

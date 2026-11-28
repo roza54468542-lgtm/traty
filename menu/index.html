@@ -1023,7 +1023,7 @@ if (DEMO){
   });
   setTimeout(function(){ if (!$('#splash').hidden) $('#splashTxt').textContent = 'Долго грузится… Проверь интернет. Если не помогает — закрой и открой приложение.'; }, 12000);
 }
-if ('serviceWorker' in navigator && location.protocol === 'https:'){ window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); }); }
+if ('serviceWorker' in navigator && location.protocol === 'https:'){ window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(function(reg){ reg.update(); }).catch(function(){}); navigator.serviceWorker.addEventListener('controllerchange', function(){ if (!window.__reloaded){ window.__reloaded = 1; location.reload(); } }); }); }
 document.addEventListener('visibilitychange', function(){ if (!document.hidden && shown){ render(); remindLoop(); } });
 })();
 </script>
