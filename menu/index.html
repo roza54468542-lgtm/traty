@@ -112,7 +112,7 @@ nav.tabs button.on .ic{filter:none;opacity:1;transform:translateY(-2px) scale(1.
 .ing{display:flex;justify-content:space-between;padding:10px 2px;border-bottom:1px dashed var(--line);font-size:15px}
 .ing span:last-child{color:var(--mute)}
 .step{display:flex;gap:12px;padding:10px 0}
-.step b{flex:none;width:28px;height:28px;border-radius:50%;background:var(--tomato);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px}
+.step>b{flex:none;width:28px;height:28px;border-radius:50%;background:var(--tomato);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px}
 .stepper{display:flex;align-items:center;justify-content:space-between;background:#fff;border-radius:16px;padding:6px;box-shadow:0 2px 8px rgba(140,70,20,.06)}.stepper button{width:44px;height:44px;border-radius:12px;background:var(--soft);color:var(--tomato);font-size:24px;font-weight:900}.stepper span{font-size:16px;font-weight:900}
 .kb{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .kb div{background:#fff;border-radius:14px;padding:8px;text-align:center;box-shadow:0 2px 8px rgba(140,70,20,.06)}
@@ -551,7 +551,7 @@ function renderFeed(){
   if (!mine.length) html += '<div class="empty"><div class="big">📭</div>Пока тихо</div>';
   mine.forEach(function(e){ html += '<div class="ev' + (forMe(e) && e.ts > lastSeen ? ' new' : '') + '" data-act="' + (e.req ? 'disc' : '') + '" data-r="' + e.req + '"><div class="i">' + esc(e.ic) + '</div><div style="flex:1"><div>' + esc(e.txt) + '</div><div class="tm">' + (e.by === S.me ? 'ты · ' : '') + fmtT(e.ts) + '</div></div></div>'; });
   html += '</div><h2>Настройки</h2><div class="card mt" style="margin-bottom:12px"><div class="row between"><div>✨ <b>ИИ (Gemini)</b><div class="sub">' + (aiKey() ? 'подключён — разбирает рецепты по ссылкам и видео' : 'не подключён') + '</div></div><button class="btn ' + (aiKey() ? 'ghost' : 'p') + ' sm" data-act="aiKey">' + (aiKey() ? 'Изменить' : 'Подключить') + '</button></div></div><div class="card"><div class="row between"><div>Ты вошёл как <b>' + esc(nm(S.me)) + '</b><div class="sub">' + esc(S.email || 'демо') + '</div></div><button class="btn ghost sm" data-act="logout">Выйти</button></div>';
-  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.3</div></div>';
+  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.4</div></div>';
   $('#scrFeed').innerHTML = html;
 }
 function isIOS(){ return /iPhone|iPad|iPod/.test(navigator.userAgent); }
@@ -830,7 +830,7 @@ function keySheet(){
       '<div class="card mt"><div class="step"><b>1</b><div>Открой <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--tomato)">aistudio.google.com/apikey</a> и войди своим Google-аккаунтом.</div></div>' +
       '<div class="step"><b>2</b><div>Нажми <b>«Create API key»</b> (если спросит проект — выбери любой или создай).</div></div>' +
       '<div class="step"><b>3</b><div>Скопируй ключ (начинается на <b>AIza…</b>) и вставь ниже.</div></div></div>' +
-      '<label class="f">Ключ Gemini</label><input class="in" id="aiKeyIn" type="password" autocomplete="off" placeholder="AIza…" value="' + esc(k) + '">' +
+      '<label class="f">Ключ Gemini</label><input class="in" id="aiKeyIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…" value="' + esc(k) + '">' +
       '<button class="btn g full mt" data-act="aiKeySave">💾 Сохранить</button>' + (k ? '<button class="btn ghost full mt sm" data-act="aiKeyDel">Отключить ИИ</button>' : '') +
       '<div class="sub mt" style="font-size:12px">Ключ хранится в вашей общей базе, доступ к ней только у вас двоих.</div>';
   };
@@ -934,7 +934,15 @@ var A = {
   ePhotoDel: function(){ readForm(); curE().d.photo = ''; renderSheets(); },
   aiGo: function(){ var E = curE(), i = $('#aiUrl'), u = firstUrl(i && i.value) || (i && i.value.trim()); if (!u){ toast('Вставь ссылку'); return; } if (!/^https?:/.test(u)) u = 'https://' + u; E.aiUrl = u; runAI(E, {url:u}); },
   aiKey: function(){ openSheet(keySheet()); },
-  aiKeySave: function(){ var v = ($('#aiKeyIn').value || '').trim(); if (!/^AIza[\w-]{20,}$/.test(v)){ toast('Это не похоже на ключ Gemini — он начинается на AIza'); return; } store.set('menu_meta', 'ai', {key:v, by:S.me, ts:Date.now()}).then(function(){ toast('✨ ИИ подключён'); }); closeSheet(); },
+  aiKeySave: function(e){
+    var v = ($('#aiKeyIn').value || '').replace(/\s+/g, '');
+    if (v.length < 20){ toast('Ключ слишком короткий — скопируй его целиком'); return; }
+    e.disabled = true; e.textContent = '⏳ Проверяю ключ…';
+    fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', {headers:{'x-goog-api-key':v}}).then(function(r){ return r.json().then(function(j){ return {st:r.status, j:j}; }); }).then(function(x){
+      if (x.st !== 200) throw new Error((x.j.error && x.j.error.message) || ('ошибка ' + x.st));
+      return store.set('menu_meta', 'ai', {key:v, by:S.me, ts:Date.now()}).then(function(){ toast('✨ ИИ подключён и работает'); closeSheet(); });
+    }).catch(function(err){ e.disabled = false; e.textContent = '💾 Сохранить'; toast('Google не принял ключ: ' + (err.message || err)); });
+  },
   aiKeyDel: function(){ store.set('menu_meta', 'ai', {key:''}); closeSheet(); },
   aiAdd: function(){ editSheet(null); },
   eSave: function(){
