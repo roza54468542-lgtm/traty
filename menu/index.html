@@ -209,6 +209,7 @@ textarea.in{min-height:110px;resize:vertical;line-height:1.4}
 <script>
 (function(){
 'use strict';
+var APP_VER = '1.11';
 var CFG = window.APP_CONFIG || {};
 var PEOPLE = CFG.people;
 PEOPLE.a.email = (PEOPLE.a.email||'').toLowerCase(); PEOPLE.n.email = (PEOPLE.n.email||'').toLowerCase();
@@ -563,7 +564,7 @@ function renderFeed(){
   if (!mine.length) html += '<div class="empty"><div class="big">📭</div>Пока тихо</div>';
   mine.forEach(function(e){ html += '<div class="ev' + (forMe(e) && e.ts > lastSeen ? ' new' : '') + '" data-act="' + (e.req ? 'disc' : '') + '" data-r="' + e.req + '"><div class="i">' + esc(e.ic) + '</div><div style="flex:1"><div>' + esc(e.txt) + '</div><div class="tm">' + (e.by === S.me ? 'ты · ' : '') + fmtT(e.ts) + '</div></div></div>'; });
   html += '</div><h2>Настройки</h2><div class="card mt" style="margin-bottom:12px"><div class="row between"><div>✨ <b>ИИ (Gemini)</b><div class="sub">' + (aiKey() ? 'подключён — разбирает рецепты по ссылкам и видео' : 'не подключён') + '</div></div><button class="btn ' + (aiKey() ? 'ghost' : 'p') + ' sm" data-act="aiKey">' + (aiKey() ? 'Изменить' : 'Подключить') + '</button></div></div><div class="card"><div class="row between"><div>Ты вошёл как <b>' + esc(nm(S.me)) + '</b><div class="sub">' + esc(S.email || 'демо') + '</div></div><button class="btn ghost sm" data-act="logout">Выйти</button></div>';
-  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.10</div></div>';
+  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия ' + APP_VER + '</div></div>';
   $('#scrFeed').innerHTML = html;
 }
 function isIOS(){ return /iPhone|iPad|iPod/.test(navigator.userAgent); }
@@ -1126,7 +1127,20 @@ if (DEMO){
   setTimeout(function(){ if (!$('#splash').hidden) $('#splashTxt').textContent = 'Долго грузится… Проверь интернет. Если не помогает — закрой и открой приложение.'; }, 12000);
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:'){ window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(function(reg){ reg.update(); }).catch(function(){}); navigator.serviceWorker.addEventListener('controllerchange', function(){ if (!window.__reloaded){ window.__reloaded = 1; location.reload(); } }); }); }
-document.addEventListener('visibilitychange', function(){ if (!document.hidden && shown){ render(); remindLoop(); } });
+var lastVerCheck = 0;
+function checkUpdate(){
+  if (Date.now() - lastVerCheck < 60000) return; lastVerCheck = Date.now();
+  if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function(r){ if (r) r.update(); }).catch(function(){});
+  fetch('index.html?v=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.text(); }).then(function(t){
+    var m = t.match(/var APP_VER = '([^']+)'/);
+    if (m && m[1] !== APP_VER){
+      if (!SHEETS.length && !COOK && !ROUL && !Object.keys(RUNNING).length) location.reload();
+      else toast('Есть обновление ' + m[1] + ' — закрой окно, и приложение обновится');
+    }
+  }).catch(function(){});
+}
+setInterval(function(){ if (!document.hidden) checkUpdate(); }, 5 * 60000);
+document.addEventListener('visibilitychange', function(){ if (!document.hidden && shown){ render(); remindLoop(); checkUpdate(); } });
 })();
 </script>
 </body>
