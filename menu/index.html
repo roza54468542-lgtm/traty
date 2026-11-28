@@ -113,6 +113,7 @@ nav.tabs button.on .ic{filter:none;opacity:1;transform:translateY(-2px) scale(1.
 .ing span:last-child{color:var(--mute)}
 .step{display:flex;gap:12px;padding:10px 0}
 .step b{flex:none;width:28px;height:28px;border-radius:50%;background:var(--tomato);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px}
+.stepper{display:flex;align-items:center;justify-content:space-between;background:#fff;border-radius:16px;padding:6px;box-shadow:0 2px 8px rgba(140,70,20,.06)}.stepper button{width:44px;height:44px;border-radius:12px;background:var(--soft);color:var(--tomato);font-size:24px;font-weight:900}.stepper span{font-size:16px;font-weight:900}
 .kb{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .kb div{background:#fff;border-radius:14px;padding:8px;text-align:center;box-shadow:0 2px 8px rgba(140,70,20,.06)}
 .kb b{display:block;font-size:17px}.kb span{font-size:11px;color:var(--mute)}
@@ -284,6 +285,11 @@ var DCACHE = null;
 function D(id){ if (!DCACHE) DCACHE = allDishes(); return DCACHE[id] || {id:id, name:'Блюдо удалено', emoji:'❔', ingr:[], steps:[], meals:[]}; }
 function dishList(){ if (!DCACHE) DCACHE = allDishes(); return Object.keys(DCACHE).map(function(k){ return DCACHE[k]; }); }
 function ingr(d){ return (d.ingr || []).map(parseIng); }
+var COUNTU = /^(шт|зубч|ломт|лист|пуч|голов|кочан|банк|упак)/i;
+// ингредиенты в базе — на двоих; пересчёт на n человек
+function ingrFor(d, n){ var k = (n || 2) / 2; return ingr(d).map(function(x){ var q = x.q; if (typeof q === 'number' && !isNaN(q) && k !== 1){ q = q * k; q = COUNTU.test(x.u || '') ? Math.ceil(q * 2 - 1e-9) / 2 : (q >= 20 ? Math.round(q / 5) * 5 : Math.round(q * 10) / 10); } return {n:x.n, q:q, u:x.u}; }); }
+function servWord(n){ return n + ' ' + plural(n, 'человека', 'человека', 'человек'); }
+function stepper(n, act, extra){ return '<div class="stepper"><button data-act="' + act + '" data-v="-1"' + (extra||'') + '>−</button><span>👥 ' + servWord(n) + '</span><button data-act="' + act + '" data-v="1"' + (extra||'') + '>＋</button></div>'; }
 
 function onData(c, list, pending){
   if (c === 'menu_dishes'){ S.dishes = {}; list.forEach(function(d){ S.dishes[d.id] = d; }); DCACHE = null; }
@@ -322,19 +328,19 @@ function ev(to, txt, req, ic){ var id = uid(); return ['set','menu_events', id, 
 function sendReq(p){
   var id = uid(), to = other(S.me), opts = p.sel.slice(0, 3);
   var names = opts.map(function(i){ return D(i).name; }).join(', ');
-  var r = {from:S.me, to:to, date:p.date, meal:p.meal, options:opts, proposals:opts.map(function(i){ return {dish:i, by:S.me}; }), note:p.note || '', status:'pending', msgs:[], ts:Date.now(), upd:Date.now()};
+  var r = {from:S.me, to:to, date:p.date, meal:p.meal, options:opts, proposals:opts.map(function(i){ return {dish:i, by:S.me}; }), note:p.note || '', serv:p.serv || 2, status:'pending', msgs:[], ts:Date.now(), upd:Date.now()};
   if (p.note) r.msgs.push({by:S.me, txt:p.note, ts:Date.now()});
   var txt = opts.length > 1 ? nm(S.me) + ' предлагает на ' + slotTxt(r) + ': ' + names + '. Выбери одно или предложи своё.' : nm(S.me) + ' выбрал(а) блюдо на ' + slotTxt(r) + ': ' + names + '. Подтверди или предложи альтернативу.';
   return store.batch([['set','menu_reqs', id, r], ev(to, txt, id, '🍽️')]).then(function(){ toast('Отправлено ' + nmD(to) + ' 🚀'); });
 }
 function agree(r, dish, how){
-  var d = D(dish), ops = [];
+  var d = D(dish), ops = [], sv = r.serv || 2;
   var upd = {status:'agreed', chosen:dish, upd:Date.now(), agreedBy:S.me, msgs:(r.msgs||[]).concat([{by:'sys', txt:(how === 'decider' ? '👑 ' + nm(S.me) + ' решил(а): ' : '✅ Договорились: ') + d.name, ts:Date.now()}])};
   if (how === 'decider'){ upd.decider = S.me; ops.push(['set','menu_meta','state',{turn:other(S.me)}]); }
   ops.push(['set','menu_reqs', r.id, upd]);
-  var items = ingr(d);
+  var items = ingrFor(d, sv);
   items.forEach(function(it, i){ ops.push(['set','menu_shop', r.id + '_' + i, {name:it.n, q:it.q, u:it.u, dish:dish, req:r.id, date:r.date, checked:false, by:'', ts:Date.now(), i:i}]); });
-  var need = d.mode === 'delivery' ? 'Это доставка — продукты не нужны, осталось заказать 🛵' : items.length ? 'Что нужно для блюда (' + items.length + ' прод.): ' + items.slice(0, 5).map(function(x){ return x.n; }).join(', ') + (items.length > 5 ? '…' : '') + ' — всё в «Покупках» 🛒' : 'Ингредиенты не указаны.';
+  var need = d.mode === 'delivery' ? 'Это доставка — продукты не нужны, осталось заказать 🛵' : items.length ? 'Что нужно для блюда на ' + servWord(sv) + ' (' + items.length + ' прод.): ' + items.slice(0, 5).map(function(x){ return x.n; }).join(', ') + (items.length > 5 ? '…' : '') + ' — всё в «Покупках» 🛒' : 'Ингредиенты не указаны.';
   ops.push(ev('both', (how === 'decider' ? '👑 ' + nm(S.me) + ' использовал(а) решающее слово. ' : '🎉 Договорились! ') + d.name + ' на ' + slotTxt(r) + '. ' + need, r.id, '🎉'));
   return store.batch(ops);
 }
@@ -545,7 +551,7 @@ function renderFeed(){
   if (!mine.length) html += '<div class="empty"><div class="big">📭</div>Пока тихо</div>';
   mine.forEach(function(e){ html += '<div class="ev' + (forMe(e) && e.ts > lastSeen ? ' new' : '') + '" data-act="' + (e.req ? 'disc' : '') + '" data-r="' + e.req + '"><div class="i">' + esc(e.ic) + '</div><div style="flex:1"><div>' + esc(e.txt) + '</div><div class="tm">' + (e.by === S.me ? 'ты · ' : '') + fmtT(e.ts) + '</div></div></div>'; });
   html += '</div><h2>Настройки</h2><div class="card"><div class="row between"><div>Ты вошёл как <b>' + esc(nm(S.me)) + '</b><div class="sub">' + esc(S.email || 'демо') + '</div></div><button class="btn ghost sm" data-act="logout">Выйти</button></div>';
-  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.1</div></div>';
+  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.2</div></div>';
   $('#scrFeed').innerHTML = html;
 }
 function isIOS(){ return /iPhone|iPad|iPod/.test(navigator.userAgent); }
@@ -570,25 +576,28 @@ function renderSheets(){
 function reqById(id){ return S.reqs.filter(function(r){ return r.id === id; })[0]; }
 
 function dishSheet(id, ctx){
-  return function(){
-    var d = D(id), st = STATS[id] || dishStats()[id] || {}, it = ingr(d);
+  var self = function(){
+    var sv = self.serv, d = D(id), st = STATS[id] || dishStats()[id] || {}, it = ingr(d);
     var h = pic(d, 'bigpic') + '<h1>' + esc(d.name) + '</h1><div class="row wrap mt">';
     h += (d.mode === 'delivery' ? '<span class="pill y">🛵 Доставка</span>' : '<span class="pill g">👨‍🍳 Готовим сами</span>') + (d.time ? '<span class="pill">⏱ ' + d.time + ' мин</span>' : '') + (d.diff ? '<span class="pill">' + DIFF[d.diff] + '</span>' : '') + (d.kind ? '<span class="pill p">' + esc(d.kind) + '</span>' : '');
     (d.meals||[]).forEach(function(m){ h += '<span class="pill">' + MEAL[m].ic + ' ' + MEAL[m].name + '</span>'; });
     (d.tags||[]).forEach(function(t){ h += '<span class="pill">#' + esc(t) + '</span>'; });
     h += '</div>';
-    if (d.kcal || d.p) h += '<div class="kb mt"><div><b>' + (d.kcal||0) + '</b><span>ккал</span></div><div><b>' + (d.p||0) + '</b><span>белки</span></div><div><b>' + (d.f||0) + '</b><span>жиры</span></div><div><b>' + (d.c||0) + '</b><span>углев.</span></div></div><div class="sub" style="font-size:12px;margin-top:4px">на 1 порцию</div>';
+    h += '<div class="mt">' + stepper(sv, 'serv') + '</div>';
+    if (d.kcal || d.p){ var m = function(v){ return Math.round((+v || 0) * sv); }; h += '<div class="kb mt"><div><b>' + m(d.kcal) + '</b><span>ккал</span></div><div><b>' + m(d.p) + '</b><span>белки</span></div><div><b>' + m(d.f) + '</b><span>жиры</span></div><div><b>' + m(d.c) + '</b><span>углев.</span></div></div><div class="sub" style="font-size:12px;margin-top:4px">всего на ' + servWord(sv) + (sv > 1 ? ' · на 1 порцию: ' + (d.kcal||0) + ' ккал, Б ' + (d.p||0) + ' / Ж ' + (d.f||0) + ' / У ' + (d.c||0) : '') + '</div>'; }
     if (st.n) h += '<div class="card mt row between"><div>Ели ' + st.n + ' раз' + (st.last ? ' · последний — ' + fmtD(st.last) : '') + '</div><div>' + (st.up ? '👍' + st.up + ' ' : '') + (st.down ? '👎' + st.down : '') + ' ' + Object.keys(st.reacts).join('') + '</div></div>';
     h += '<div class="split mt"><button class="btn" data-act="newReq" data-d="' + id + '"' + (ctx && ctx.date ? ' data-date="' + ctx.date + '" data-meal="' + ctx.meal + '"' : '') + '>🍽️ Предложить</button>' + (d.steps && d.steps.length ? '<button class="btn y" data-act="cook" data-d="' + id + '">👨‍🍳 Готовить</button>' : (d.link ? '<a class="btn y" href="' + esc(d.link) + '" target="_blank" rel="noopener">🔗 Заказать</a>' : '<button class="btn w" data-act="editDish" data-d="' + id + '">✏️ Изменить</button>')) + '</div>';
     if (it.length){
-      h += '<h2>Ингредиенты <span class="sub">на двоих</span></h2><div class="card">' + it.map(function(x){ return '<div class="ing"><span>' + esc(x.n) + '</span><span>' + esc(fmtQ(x.q, x.u)) + '</span></div>'; }).join('') + '</div>';
-      h += '<button class="btn ghost full mt" data-act="toShop" data-d="' + id + '">🛒 Добавить всё в покупки</button>';
+      it = ingrFor(d, sv); h += '<h2>Ингредиенты <span class="sub">на ' + servWord(sv) + '</span></h2><div class="card">' + it.map(function(x){ return '<div class="ing"><span>' + esc(x.n) + '</span><span>' + esc(fmtQ(x.q, x.u)) + '</span></div>'; }).join('') + '</div>';
+      h += '<button class="btn ghost full mt" data-act="toShop" data-n="' + sv + '" data-d="' + id + '">🛒 Добавить всё в покупки</button>';
     }
     if (d.steps && d.steps.length) h += '<h2>Как готовить</h2><div class="card">' + d.steps.map(function(s, i){ return '<div class="step"><b>' + (i+1) + '</b><div>' + esc(s) + '</div></div>'; }).join('') + '</div>';
     if (d.link) h += '<a class="btn w full mt" href="' + esc(d.link) + '" target="_blank" rel="noopener">🔗 Открыть ссылку</a>';
     h += '<div class="split mt2"><button class="btn w sm" data-act="editDish" data-d="' + id + '">✏️ Изменить</button><button class="btn ghost sm" data-act="delDish" data-d="' + id + '">🗑️ Удалить</button></div>';
     return h;
   };
+  self.serv = 2;
+  return self;
 }
 
 // выбор блюд: mode 'req' (до 3 блюд) | 'alt' (1 блюдо)
@@ -600,7 +609,7 @@ function pickerSheet(P){
       h += '<h1>Выбрать блюдо</h1><div class="sub">для ' + esc(nmG(other(S.me))) + ' · можно до 3 вариантов на выбор</div><label class="f">Когда</label><div class="chips">';
       for (var i = 0; i < 7; i++){ var k = addDays(todayK(), i); h += '<button class="chip' + (P.date === k ? ' on' : '') + '" data-act="pk" data-k="date" data-v="' + k + '">' + esc(fmtD(k)) + '</button>'; }
       h += '</div><div class="chips">' + MEALS.map(function(m){ return '<button class="chip' + (P.meal === m[0] ? ' on' : '') + '" data-act="pk" data-k="meal" data-v="' + m[0] + '">' + m[2] + ' ' + m[1] + '</button>'; }).join('') + '</div>';
-      if (P.sel.length){ h += '<label class="f">Выбрано</label>' + P.sel.map(function(id){ return optRow(id, '<button class="btn ghost sm" data-act="pkSel" data-d="' + id + '">✕</button>'); }).join(''); h += '<input class="in mt" id="pkNote" placeholder="Комментарий (необязательно)" value="' + esc(P.note || '') + '">'; h += '<button class="btn g full mt" data-act="pkSend"' + (P.date && P.meal ? '' : ' disabled') + '>🚀 Отправить ' + esc(nmD(other(S.me))) + '</button>'; if (!(P.date && P.meal)) h += '<div class="sub mt">Выбери день и приём пищи</div>'; }
+      if (P.sel.length){ h += '<label class="f">Выбрано</label>' + P.sel.map(function(id){ return optRow(id, '<button class="btn ghost sm" data-act="pkSel" data-d="' + id + '">✕</button>'); }).join(''); h += '<div class="mt">' + stepper(P.serv || 2, 'pkServ') + '</div>'; h += '<input class="in mt" id="pkNote" placeholder="Комментарий (необязательно)" value="' + esc(P.note || '') + '">'; h += '<button class="btn g full mt" data-act="pkSend"' + (P.date && P.meal ? '' : ' disabled') + '>🚀 Отправить ' + esc(nmD(other(S.me))) + '</button>'; if (!(P.date && P.meal)) h += '<div class="sub mt">Выбери день и приём пищи</div>'; }
     } else {
       var r = reqById(P.req); h += '<h1>Предложить другое</h1><div class="sub">' + (r ? esc(slotTxt(r)) : '') + ' · выбери одно блюдо</div>';
     }
@@ -617,7 +626,7 @@ function discSheet(id){
   return function(){
     var r = reqById(id); if (!r) return null;
     var me = S.me, h = '<h1>' + MEAL[r.meal].ic + ' ' + esc(MEAL[r.meal].name) + ', ' + esc(fmtD(r.date)) + '</h1>';
-    h += '<div class="sub">' + (r.status === 'agreed' ? '✅ Договорились' : r.status === 'cancelled' ? '🚫 Отменено' : r.status === 'pending' ? '⏳ Ждём ответа от ' + esc(nmG(r.to)) : '💬 Обсуждаете') + '</div>';
+    h += '<div class="sub">👥 ' + servWord(r.serv || 2) + ' · ' + (r.status === 'agreed' ? '✅ Договорились' : r.status === 'cancelled' ? '🚫 Отменено' : r.status === 'pending' ? '⏳ Ждём ответа от ' + esc(nmG(r.to)) : '💬 Обсуждаете') + '</div>';
     if (r.status === 'agreed'){
       h += optRow(r.chosen, '<button class="btn sm" data-act="dish" data-d="' + r.chosen + '">Открыть</button>');
       h += '<label class="f">Реакция</label><div class="react">' + REACTS.map(function(e){ return '<button class="' + (r.react && r.react[me] === e ? 'on' : '') + '" data-act="react" data-r="' + r.id + '" data-e="' + e + '">' + e + '</button>'; }).join('') + '</div>';
@@ -786,7 +795,9 @@ var A = {
   shopView: function(e){ S.shopView = e.dataset.v; renderShop(); },
   clearShop: function(){ store.batch(S.shop.filter(function(s){ return s.checked; }).map(function(s){ return ['del','menu_shop', s.id]; })); },
   addShop: function(){ var t = prompt('Что купить? Например: Молоко — 1 л'); if (!t) return; var m = t.match(/^(.*?)\s*[—–\-:]\s*([\d.,]+)\s*(.*)$/); var id = uid(); store.set('menu_shop', id, {name:m ? m[1].trim() : t.trim(), q:m ? parseFloat(m[2].replace(',', '.')) : '', u:m ? m[3].trim() : '', req:'manual', checked:false, by:'', ts:Date.now(), manual:true}); },
-  toShop: function(e){ var d = D(e.dataset.d), k = uid(); store.batch(ingr(d).map(function(x, i){ return ['set','menu_shop', k + '_' + i, {name:x.n, q:x.q, u:x.u, dish:d.id, req:'manual', checked:false, by:'', ts:Date.now(), i:i}]; })); toast('🛒 Добавлено в покупки'); },
+  serv: function(e){ var t = SHEETS[SHEETS.length - 1]; if (!t) return; t.fn.serv = Math.max(1, Math.min(20, (t.fn.serv || 2) + (+e.dataset.v))); renderSheets(); },
+  pkServ: function(e){ var P = curP(); P.serv = Math.max(1, Math.min(20, (P.serv || 2) + (+e.dataset.v))); renderSheets(); },
+  toShop: function(e){ var d = D(e.dataset.d), k = uid(); store.batch(ingrFor(d, +e.dataset.n || 2).map(function(x, i){ return ['set','menu_shop', k + '_' + i, {name:x.n, q:x.q, u:x.u, dish:d.id, req:'manual', checked:false, by:'', ts:Date.now(), i:i}]; })); toast('🛒 Добавлено в покупки'); },
   editDish: function(e){ editSheet(e.dataset.d || null); },
   eSet: function(e){ readForm(); var E = curE(); E.d[e.dataset.k] = e.dataset.k === 'diff' ? +e.dataset.v : e.dataset.v; renderSheets(); },
   eMeal: function(e){ readForm(); var x = curE().d; x.meals = x.meals || []; var i = x.meals.indexOf(e.dataset.v); if (i >= 0) x.meals.splice(i, 1); else x.meals.push(e.dataset.v); renderSheets(); },
