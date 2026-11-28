@@ -209,7 +209,7 @@ textarea.in{min-height:110px;resize:vertical;line-height:1.4}
 <script>
 (function(){
 'use strict';
-var APP_VER = '1.11';
+var APP_VER = '1.12';
 var CFG = window.APP_CONFIG || {};
 var PEOPLE = CFG.people;
 PEOPLE.a.email = (PEOPLE.a.email||'').toLowerCase(); PEOPLE.n.email = (PEOPLE.n.email||'').toLowerCase();
@@ -788,9 +788,10 @@ function loadModels(){
   if (GEM_MODELS) return Promise.resolve(GEM_MODELS);
   return fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', {headers:{'x-goog-api-key':aiKey()}}).then(function(r){ return r.json(); }).then(function(j){
     var list = (j.models || []).filter(function(m){ return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0; }).map(function(m){ return m.name.replace('models/', ''); })
-      .filter(function(n){ return /^gemini-.*flash/.test(n) && !/lite|image|tts|audio|live|embedding|thinking|exp/.test(n); });
-    list.sort(function(a, b){ var pa = /preview/.test(a) ? 1 : 0, pb = /preview/.test(b) ? 1 : 0; return (verOf(b) - verOf(a)) || (pa - pb) || (a.length - b.length); });
-    GEM_MODELS = list.slice(0, 4).concat(GEM_FALLBACK.filter(function(x){ return list.indexOf(x) < 0; }));
+      .filter(function(n){ return /^gemini-.*flash/.test(n) && !/image|tts|audio|live|embedding|thinking|exp/.test(n); });
+    list.sort(function(a, b){ var la = /lite/.test(a) ? 1 : 0, lb = /lite/.test(b) ? 1 : 0, pa = /preview/.test(a) ? 1 : 0, pb = /preview/.test(b) ? 1 : 0; return (la - lb) || (verOf(b) - verOf(a)) || (pa - pb) || (a.length - b.length); });
+    var full = list.filter(function(n){ return !/lite/.test(n); }).slice(0, 3), lite = list.filter(function(n){ return /lite/.test(n); }).slice(0, 2);
+    GEM_MODELS = full.concat(lite).concat(GEM_FALLBACK.filter(function(x){ return list.indexOf(x) < 0; }));
     return GEM_MODELS;
   }).catch(function(){ GEM_MODELS = GEM_FALLBACK.slice(); return GEM_MODELS; });
 }
@@ -834,7 +835,10 @@ function geminiCall(parts, useUrlTool){
         if (x.st === 400 && !noMedia && /media_?resolution/i.test(msg)){ noMedia = true; return tryModel(); }
         if (x.st === 400 && !noThink && /thinking/i.test(msg)){ noThink = true; return tryModel(); }
         if (x.st === 400 && useUrlTool && /tool|url_context|google_search/i.test(msg)){ useUrlTool = false; return tryModel(); }
-        if ((x.st === 503 || x.st === 500 || x.st === 404 || /no longer available|not found|not supported/i.test(msg)) && i < GEM_MODELS.length - 1){ i++; return tryModel(); }
+        var busy = x.st === 503 || x.st === 500 || /high demand|overloaded|unavailable|try again later/i.test(msg);
+        if ((busy || x.st === 404 || /no longer available|not found|not supported/i.test(msg)) && i < GEM_MODELS.length - 1){ i++; return tryModel(); }
+        if (busy && waits < 3){ waits++; var s2 = [15, 30, 45][waits - 1]; if (AI_ST) AI_ST('ИИ перегружен — жду ' + s2 + ' с и пробую снова…'); i = 0; return new Promise(function(ok){ setTimeout(ok, s2 * 1000); }).then(tryModel); }
+        if (busy) throw new Error('Сервера Google сейчас перегружены. Нажми «Повторить» через несколько минут.');
         if (x.st === 400 && /API key/i.test(msg)) throw new Error('Ключ ИИ не подходит. Проверь его в «Лента» → «ИИ».');
         if (x.st === 429){
           if (/per ?day|PerDay|daily/i.test(msg) && i < GEM_MODELS.length - 1){ i++; return tryModel(); }
