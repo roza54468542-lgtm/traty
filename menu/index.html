@@ -551,7 +551,7 @@ function renderFeed(){
   if (!mine.length) html += '<div class="empty"><div class="big">📭</div>Пока тихо</div>';
   mine.forEach(function(e){ html += '<div class="ev' + (forMe(e) && e.ts > lastSeen ? ' new' : '') + '" data-act="' + (e.req ? 'disc' : '') + '" data-r="' + e.req + '"><div class="i">' + esc(e.ic) + '</div><div style="flex:1"><div>' + esc(e.txt) + '</div><div class="tm">' + (e.by === S.me ? 'ты · ' : '') + fmtT(e.ts) + '</div></div></div>'; });
   html += '</div><h2>Настройки</h2><div class="card mt" style="margin-bottom:12px"><div class="row between"><div>✨ <b>ИИ (Gemini)</b><div class="sub">' + (aiKey() ? 'подключён — разбирает рецепты по ссылкам и видео' : 'не подключён') + '</div></div><button class="btn ' + (aiKey() ? 'ghost' : 'p') + ' sm" data-act="aiKey">' + (aiKey() ? 'Изменить' : 'Подключить') + '</button></div></div><div class="card"><div class="row between"><div>Ты вошёл как <b>' + esc(nm(S.me)) + '</b><div class="sub">' + esc(S.email || 'демо') + '</div></div><button class="btn ghost sm" data-act="logout">Выйти</button></div>';
-  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.5</div></div>';
+  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.6</div></div>';
   $('#scrFeed').innerHTML = html;
 }
 function isIOS(){ return /iPhone|iPad|iPod/.test(navigator.userAgent); }
@@ -703,7 +703,10 @@ function editSheet(id){
 }
 function runAI(E, src){
   readForm(); E.ai = {busy:true, st:'Начинаю…'}; renderSheets();
-  var st = function(t){ E.ai.st = t; var el = document.getElementById('aiSt'); if (el) el.textContent = t; };
+  var t0 = Date.now(), base = '';
+  var paint = function(){ var el = document.getElementById('aiSt'); var s = base + ' · ' + Math.round((Date.now() - t0) / 1000) + ' с'; E.ai.st = s; if (el) el.textContent = s; };
+  var st = function(t){ base = t.replace(/\s*\(.*?сек.*?\)/, ''); paint(); };
+  var tick = setInterval(function(){ if (!E.ai || !E.ai.busy){ clearInterval(tick); return; } paint(); }, 1000);
   aiParse(src, st).then(function(r){
     aiApply(E, r, src.url || E.d.link);
     E.ai = {st:'✅ Готово! Проверь и нажми «Сохранить» внизу.'}; renderSheets();
@@ -754,15 +757,19 @@ var AI_PROMPT = 'Ты кулинарный помощник. Разбери ре
   'КБЖУ (kcal, p белки г, f жиры г, c углеводы г) — на ОДНУ порцию, посчитай по ингредиентам и граммовкам. Шаги — понятные, с временем и температурой, если они есть. ' +
   'Если чего-то нет в видео — оцени разумно и упомяни в note. Если это вообще не рецепт еды — верни {"found":false,"note":"почему"}.';
 function geminiCall(parts, useUrlTool){
-  var key = aiKey(), i = 0;
+  var key = aiKey(), i = 0, noThink = false;
   return loadModels().then(function(){ return tryModel(); });
   function tryModel(){
     var model = GEM_MODELS[i];
     var body = {contents:[{role:'user', parts:parts}], generationConfig:{temperature:0.2}};
+    if (!noThink) body.generationConfig.thinkingConfig = verOf(model) >= 3 ? {thinkingLevel:'low'} : {thinkingBudget:0};
+    var ctl = window.AbortController ? new AbortController() : null, tmr = ctl ? setTimeout(function(){ ctl.abort(); }, 70000) : 0;
     if (useUrlTool) body.tools = [{url_context:{}}, {google_search:{}}]; else body.generationConfig.responseMimeType = 'application/json';
-    return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {method:'POST', headers:{'Content-Type':'application/json', 'x-goog-api-key':key}, body:JSON.stringify(body)})
-      .then(function(r){ return r.json().then(function(j){ return {st:r.status, j:j}; }); })
+    return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {method:'POST', headers:{'Content-Type':'application/json', 'x-goog-api-key':key}, body:JSON.stringify(body), signal:ctl ? ctl.signal : undefined})
+      .then(function(r){ return r.json().then(function(j){ return {st:r.status, j:j}; }); }, function(e){ clearTimeout(tmr); if (e && e.name === 'AbortError'){ if (i < GEM_MODELS.length - 1){ i++; return {retry:true}; } throw new Error('ИИ не ответил за 70 секунд. Попробуй ещё раз чуть позже.'); } throw new Error('Нет связи с ИИ. Проверь интернет.'); })
+      .then(function(x){ clearTimeout(tmr); if (x.retry) return tryModel(); return x; })
       .then(function(x){
+        if (!x || x.st == null) return x;
         if (x.st === 200){
           var t = ((((x.j.candidates || [])[0] || {}).content || {}).parts || []).map(function(p){ return p.text || ''; }).join('');
           var m = t.replace(/```json|```/g, '').match(/\{[\s\S]*\}/);
@@ -770,6 +777,7 @@ function geminiCall(parts, useUrlTool){
           return JSON.parse(m[0]);
         }
         var msg = (x.j.error && x.j.error.message) || ('ошибка ' + x.st);
+        if (x.st === 400 && !noThink && /thinking/i.test(msg)){ noThink = true; return tryModel(); }
         if (x.st === 400 && useUrlTool && /tool|url_context|google_search/i.test(msg)){ useUrlTool = false; return tryModel(); }
         if ((x.st === 503 || x.st === 500 || x.st === 404 || /no longer available|not found|not supported/i.test(msg)) && i < GEM_MODELS.length - 1){ i++; return tryModel(); }
         if (x.st === 400 && /API key/i.test(msg)) throw new Error('Ключ ИИ не подходит. Проверь его в «Лента» → «ИИ».');
