@@ -551,7 +551,7 @@ function renderFeed(){
   if (!mine.length) html += '<div class="empty"><div class="big">📭</div>Пока тихо</div>';
   mine.forEach(function(e){ html += '<div class="ev' + (forMe(e) && e.ts > lastSeen ? ' new' : '') + '" data-act="' + (e.req ? 'disc' : '') + '" data-r="' + e.req + '"><div class="i">' + esc(e.ic) + '</div><div style="flex:1"><div>' + esc(e.txt) + '</div><div class="tm">' + (e.by === S.me ? 'ты · ' : '') + fmtT(e.ts) + '</div></div></div>'; });
   html += '</div><h2>Настройки</h2><div class="card mt" style="margin-bottom:12px"><div class="row between"><div>✨ <b>ИИ (Gemini)</b><div class="sub">' + (aiKey() ? 'подключён — разбирает рецепты по ссылкам и видео' : 'не подключён') + '</div></div><button class="btn ' + (aiKey() ? 'ghost' : 'p') + ' sm" data-act="aiKey">' + (aiKey() ? 'Изменить' : 'Подключить') + '</button></div></div><div class="card"><div class="row between"><div>Ты вошёл как <b>' + esc(nm(S.me)) + '</b><div class="sub">' + esc(S.email || 'демо') + '</div></div><button class="btn ghost sm" data-act="logout">Выйти</button></div>';
-  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.7</div></div>';
+  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.8</div></div>';
   $('#scrFeed').innerHTML = html;
 }
 function isIOS(){ return /iPhone|iPad|iPod/.test(navigator.userAgent); }
@@ -747,6 +747,7 @@ function aiKey(){ return (S.meta.ai && S.meta.ai.key) || ''; }
 function blobB64(b){ return new Promise(function(ok, no){ var r = new FileReader(); r.onload = function(){ ok(String(r.result).split(',')[1]); }; r.onerror = no; r.readAsDataURL(b); }); }
 function firstUrl(t){ var m = String(t || '').match(/https?:\/\/[^\s"'<>]+/); return m ? m[0] : ''; }
 function isTT(u){ return /(^|\.)tiktok\.com\//i.test(u.replace(/^https?:\/\//, '')) || /\/\/(vm|vt)\.tiktok\.com/i.test(u); }
+function richCaption(c){ c = c || ''; var nums = (c.match(/\d+\s*(г|гр|кг|мл|л|шт|ст|ч\.|ложк|зубч|g|ml)/gi) || []).length; return c.length > 120 && nums >= 3; }
 function isYT(u){ return /youtube\.com\/|youtu\.be\//i.test(u); }
 var AI_PROMPT = 'Ты кулинарный помощник. Разбери рецепт из присланного материала (видео, озвучка, текст на экране, описание, страница). ' +
   'Верни ТОЛЬКО JSON без пояснений, по-русски, такой формы: ' +
@@ -757,11 +758,12 @@ var AI_PROMPT = 'Ты кулинарный помощник. Разбери ре
   'КБЖУ (kcal, p белки г, f жиры г, c углеводы г) — на ОДНУ порцию, посчитай по ингредиентам и граммовкам. Шаги — понятные, с временем и температурой, если они есть. ' +
   'Если чего-то нет в видео — оцени разумно и упомяни в note. Если это вообще не рецепт еды — верни {"found":false,"note":"почему"}.';
 function geminiCall(parts, useUrlTool){
-  var key = aiKey(), i = 0, noThink = false;
+  var key = aiKey(), i = 0, noThink = false, noMedia = false;
   return loadModels().then(function(){ return tryModel(); });
   function tryModel(){
     var model = GEM_MODELS[i];
     var body = {contents:[{role:'user', parts:parts}], generationConfig:{temperature:0.2}};
+    if (!noMedia && parts.some(function(p){ return p.inline_data || p.file_data; })) body.generationConfig.mediaResolution = 'MEDIA_RESOLUTION_LOW';
     if (!noThink) body.generationConfig.thinkingConfig = verOf(model) >= 3 ? {thinkingLevel:'low'} : {thinkingBudget:0};
     var ctl = window.AbortController ? new AbortController() : null, tmr = ctl ? setTimeout(function(){ ctl.abort(); }, 70000) : 0;
     if (useUrlTool) body.tools = [{url_context:{}}, {google_search:{}}]; else body.generationConfig.responseMimeType = 'application/json';
@@ -777,6 +779,7 @@ function geminiCall(parts, useUrlTool){
           return JSON.parse(m[0]);
         }
         var msg = (x.j.error && x.j.error.message) || ('ошибка ' + x.st);
+        if (x.st === 400 && !noMedia && /media_?resolution/i.test(msg)){ noMedia = true; return tryModel(); }
         if (x.st === 400 && !noThink && /thinking/i.test(msg)){ noThink = true; return tryModel(); }
         if (x.st === 400 && useUrlTool && /tool|url_context|google_search/i.test(msg)){ useUrlTool = false; return tryModel(); }
         if ((x.st === 503 || x.st === 500 || x.st === 404 || /no longer available|not found|not supported/i.test(msg)) && i < GEM_MODELS.length - 1){ i++; return tryModel(); }
@@ -809,12 +812,22 @@ function aiParse(src, st){
           parts.push({text:'Описание поста: ' + cap + '\n\n' + AI_PROMPT}); st('ИИ разбирает пост…'); return geminiCall(parts);
         });
       }
+      if (richCaption(cap)){
+        st('В описании есть рецепт — ИИ разбирает текст…');
+        return geminiCall([{text:'Описание под видео из ТикТока (в нём рецепт): ' + cap + '\n\n' + AI_PROMPT}]).then(function(r){
+          if (r && r.found !== false && (r.ingr || []).length >= 3) return r;
+          st('Описания мало — ИИ смотрит видео…'); return videoParse();
+        });
+      }
+      return videoParse();
+      function videoParse(){
       if (d.size && d.size > 19 * 1024 * 1024){ parts.push({text:'Видео слишком большое, есть только описание из ТикТока: ' + cap + '\n\n' + AI_PROMPT}); st('Видео большое — ИИ разбирает описание…'); return geminiCall(parts); }
       return fetch(d.play).then(function(r){ if (!r.ok) throw new Error('video'); return r.blob(); }).then(blobB64).then(function(b){
         parts.push({inline_data:{mime_type:'video/mp4', data:b}});
         parts.push({text:(cap ? 'Описание под видео: ' + cap + '\n\n' : '') + AI_PROMPT});
-        st('ИИ смотрит видео и слушает озвучку… (10–40 сек)'); return geminiCall(parts);
+        st('ИИ смотрит видео и слушает озвучку…'); return geminiCall(parts);
       }).catch(function(e){ if (e && e.message && e.message.indexOf('ИИ') === 0) throw e; st('Видео не скачалось — ИИ разбирает описание…'); return geminiCall([{text:'Описание видео из ТикТока: ' + cap + '\n\n' + AI_PROMPT}]); });
+      }
     }).catch(function(e){
       if (e && e.message && e.message !== 'tikwm') throw e;
       st('Видео не скачалось — разбираю по описанию…');
