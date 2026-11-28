@@ -107,6 +107,7 @@ nav.tabs button.on .ic{filter:none;opacity:1;transform:translateY(-2px) scale(1.
 .sheet .x{position:sticky;top:0;float:right;width:36px;height:36px;border-radius:50%;background:#fff;box-shadow:var(--sh);font-size:18px;z-index:2}
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}
 @keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}.spinE{display:inline-block;animation:spin 1.6s linear infinite}.dish.aip .pic{background:linear-gradient(135deg,#EEE9FF,#FFE3EE)}.dish .new{position:absolute;top:8px;right:8px}
 @keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
 .bigpic{height:190px;border-radius:24px;display:flex;align-items:center;justify-content:center;font-size:96px;background-size:cover;background-position:center;margin:4px 0 12px}
 .ing{display:flex;justify-content:space-between;padding:10px 2px;border-bottom:1px dashed var(--line);font-size:15px}
@@ -478,16 +479,19 @@ function renderToday(){
 }
 function plural(n, a, b, c){ var m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? b : c; }
 
-function filtered(f, extraQ){
+function aiFresh(d){ return d.aiStatus === 'done' && Date.now() - (d.ts || 0) < 864e5; }
+function aiRank(d){ return d.aiStatus === 'parsing' || d.aiStatus === 'error' ? 0 : aiFresh(d) ? 1 : 2; }
+function filtered(f, extraQ, withAi){
   var q = (extraQ != null ? extraQ : f.q || '').trim().toLowerCase();
   return dishList().filter(function(d){
+    if (d.aiStatus === 'parsing' || d.aiStatus === 'error') return !!withAi;
     if (f.meal && (d.meals || []).indexOf(f.meal) < 0) return false;
     if (f.kind && d.kind !== f.kind) return false;
     if (f.mode && (d.mode || 'home') !== f.mode) return false;
     if (f.tag && (d.tags || []).indexOf(f.tag) < 0) return false;
     if (q && (d.name + ' ' + (d.tags||[]).join(' ') + ' ' + ingr(d).map(function(x){ return x.n; }).join(' ')).toLowerCase().indexOf(q) < 0) return false;
     return true;
-  }).sort(function(a, b){ return a.name.localeCompare(b.name, 'ru'); });
+  }).sort(function(a, b){ return (withAi ? aiRank(a) - aiRank(b) : 0) || (withAi && aiRank(a) < 2 ? (b.ts || 0) - (a.ts || 0) : 0) || a.name.localeCompare(b.name, 'ru'); });
 }
 function allTags(){ var t = {}; dishList().forEach(function(d){ (d.tags||[]).forEach(function(x){ t[x] = 1; }); }); return Object.keys(t).sort(); }
 function chipsHtml(f, scope){
@@ -496,14 +500,20 @@ function chipsHtml(f, scope){
   h += '<div class="chips">' + allTags().map(function(k){ return '<button class="chip' + (f.tag === k ? ' on' : '') + '" data-act="f" data-s="' + scope + '" data-k="tag" data-v="' + esc(k) + '">#' + esc(k) + '</button>'; }).join('') + '</div>';
   return h;
 }
+var BG = {};
+function aiStale(d){ return d.aiStatus === 'parsing' && !RUNNING[d.id] && Date.now() - (d.ts || 0) > 4 * 60000; }
 function dishCard(d, sel, act){
   var st = STATS[d.id] || {};
-  return '<button class="dish' + (sel ? ' sel' : '') + '" data-act="' + (act || 'dish') + '" data-d="' + d.id + '">' + pic(d, 'pic') + (sel ? '<span class="ck">✓</span>' : '') + (d.mode === 'delivery' ? '<span class="dl pill y">🛵</span>' : '') + '<div class="bd"><div class="nm">' + esc(d.name) + '</div><div class="mt1">' + (d.mode === 'delivery' ? 'доставка' : '⏱ ' + (d.time||'?') + ' мин') + (d.kcal ? ' · ' + d.kcal + ' ккал' : '') + (st.up ? ' · 👍' + st.up : '') + '</div></div></button>';
+  if (d.aiStatus === 'parsing' || d.aiStatus === 'error'){
+    var bad = d.aiStatus === 'error' || aiStale(d);
+    return '<button class="dish aip" data-act="dish" data-d="' + d.id + '"><div class="pic">' + (bad ? '❌' : '<span class="spinE">⏳</span>') + '</div><div class="bd"><div class="nm">' + (bad ? 'Не получилось разобрать' : 'ИИ разбирает рецепт…') + '</div><div class="mt1">' + esc(bad ? 'нажми, чтобы повторить' : (BG[d.id] || 'можно пользоваться приложением')) + '</div></div></button>';
+  }
+  return '<button class="dish' + (sel ? ' sel' : '') + '" data-act="' + (act || 'dish') + '" data-d="' + d.id + '">' + pic(d, 'pic') + (sel ? '<span class="ck">✓</span>' : '') + (d.mode === 'delivery' ? '<span class="dl pill y">🛵</span>' : '') + (!sel && aiFresh(d) ? '<span class="new pill p">✨ новое</span>' : '') + '<div class="bd"><div class="nm">' + esc(d.name) + '</div><div class="mt1">' + (d.mode === 'delivery' ? 'доставка' : '⏱ ' + (d.time||'?') + ' мин') + (d.kcal ? ' · ' + d.kcal + ' ккал' : '') + (st.up ? ' · 👍' + st.up : '') + '</div></div></button>';
 }
 var STATS = {};
 function renderMenu(){
   STATS = dishStats();
-  var f = S.filt, list = filtered(f);
+  var f = S.filt, list = filtered(f, null, true);
   var html = '<div class="row between"><h1>Меню</h1><div class="row"><button class="btn p sm" data-act="aiAdd">✨ По ссылке</button><button class="btn sm" data-act="editDish">＋</button></div></div><div class="sub">' + dishList().length + ' блюд в базе</div>';
   html += '<input class="search mt" id="qMenu" placeholder="🔍 Поиск: блюдо, продукт, тег" value="' + esc(f.q) + '">';
   html += '<div class="mt">' + chipsHtml(f, 'menu') + '</div>';
@@ -551,7 +561,7 @@ function renderFeed(){
   if (!mine.length) html += '<div class="empty"><div class="big">📭</div>Пока тихо</div>';
   mine.forEach(function(e){ html += '<div class="ev' + (forMe(e) && e.ts > lastSeen ? ' new' : '') + '" data-act="' + (e.req ? 'disc' : '') + '" data-r="' + e.req + '"><div class="i">' + esc(e.ic) + '</div><div style="flex:1"><div>' + esc(e.txt) + '</div><div class="tm">' + (e.by === S.me ? 'ты · ' : '') + fmtT(e.ts) + '</div></div></div>'; });
   html += '</div><h2>Настройки</h2><div class="card mt" style="margin-bottom:12px"><div class="row between"><div>✨ <b>ИИ (Gemini)</b><div class="sub">' + (aiKey() ? 'подключён — разбирает рецепты по ссылкам и видео' : 'не подключён') + '</div></div><button class="btn ' + (aiKey() ? 'ghost' : 'p') + ' sm" data-act="aiKey">' + (aiKey() ? 'Изменить' : 'Подключить') + '</button></div></div><div class="card"><div class="row between"><div>Ты вошёл как <b>' + esc(nm(S.me)) + '</b><div class="sub">' + esc(S.email || 'демо') + '</div></div><button class="btn ghost sm" data-act="logout">Выйти</button></div>';
-  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.8</div></div>';
+  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.9</div></div>';
   $('#scrFeed').innerHTML = html;
 }
 function isIOS(){ return /iPhone|iPad|iPod/.test(navigator.userAgent); }
@@ -578,6 +588,15 @@ function reqById(id){ return S.reqs.filter(function(r){ return r.id === id; })[0
 function dishSheet(id, ctx){
   var self = function(){
     var sv = self.serv, d = D(id), st = STATS[id] || dishStats()[id] || {}, it = ingr(d);
+    if (d.aiStatus === 'parsing' || d.aiStatus === 'error'){
+      var bad = d.aiStatus === 'error' || aiStale(d);
+      var hh = '<div class="bigpic g4">' + (bad ? '❌' : '<span class="spinE">⏳</span>') + '</div><h1>' + (bad ? 'Не получилось разобрать' : 'ИИ разбирает рецепт…') + '</h1>';
+      hh += '<div class="sub">' + esc(bad ? (d.aiErr || 'Разбор прервался — например, приложение закрыли.') : (BG[id] || 'Это займёт до минуты. Можно закрыть и пользоваться приложением — блюдо появится само.')) + '</div>';
+      if (d.link) hh += '<div class="card mt" style="word-break:break-all">🔗 ' + esc(d.link) + '</div>';
+      if (bad && d.link) hh += '<button class="btn p full mt" data-act="aiRetry" data-d="' + id + '">🔄 Повторить</button>';
+      hh += '<button class="btn ghost full mt" data-act="delDish" data-d="' + id + '">🗑️ Удалить</button>';
+      return hh;
+    }
     var h = pic(d, 'bigpic') + '<h1>' + esc(d.name) + '</h1><div class="row wrap mt">';
     h += (d.mode === 'delivery' ? '<span class="pill y">🛵 Доставка</span>' : '<span class="pill g">👨‍🍳 Готовим сами</span>') + (d.time ? '<span class="pill">⏱ ' + d.time + ' мин</span>' : '') + (d.diff ? '<span class="pill">' + DIFF[d.diff] + '</span>' : '') + (d.kind ? '<span class="pill p">' + esc(d.kind) + '</span>' : '');
     (d.meals||[]).forEach(function(m){ h += '<span class="pill">' + MEAL[m].ic + ' ' + MEAL[m].name + '</span>'; });
@@ -678,7 +697,7 @@ function editSheet(id){
     if (!aiKey()) h += '<button class="btn p full mt" data-act="aiKey">Подключить ИИ (1 раз, бесплатно)</button>';
     else {
       h += '<input class="in mt" id="aiUrl" inputmode="url" placeholder="Вставь ссылку…" value="' + esc(E.aiUrl || '') + '">';
-      h += '<div class="split mt"><button class="btn p sm" data-act="aiGo"' + (ai.busy ? ' disabled' : '') + '>' + (ai.busy ? '⏳ Разбираю…' : '✨ Разобрать') + '</button><label class="btn w sm">📹 Видео с телефона<input type="file" accept="video/*" id="aiFile" hidden></label></div>';
+      h += (E.id ? '' : '<div class="sub mt" style="font-size:12px">Разбор идёт в фоне: форма закроется, блюдо появится в меню само.</div>') + '<div class="split mt"><button class="btn p sm" data-act="aiGo"' + (ai.busy ? ' disabled' : '') + '>' + (ai.busy ? '⏳ Разбираю…' : '✨ Разобрать') + '</button><label class="btn w sm">📹 Видео с телефона<input type="file" accept="video/*" id="aiFile" hidden></label></div>';
     }
     h += '<div class="sub mt" id="aiSt"' + (ai.err ? ' style="color:var(--berry)"' : '') + '>' + esc(ai.st || '') + '</div>';
     if (E.aiNote) h += '<div class="sub mt" style="font-size:12px">ℹ️ ' + esc(E.aiNote) + '</div>';
@@ -697,9 +716,37 @@ function editSheet(id){
     h += '<button class="btn g full mt2" data-act="eSave">💾 Сохранить</button>';
     return h;
   }};
-  s.E = E; s.after = function(sh){ var f = sh.querySelector('#ePhoto'); if (f) f.onchange = function(){ readForm(); photoPick(f.files[0], function(u){ E.d.photo = u; renderSheets(); }); }; var v = sh.querySelector('#aiFile'); if (v) v.onchange = function(){ if (v.files[0]) runAI(E, {file:v.files[0]}); }; };
+  s.E = E; s.after = function(sh){ var f = sh.querySelector('#ePhoto'); if (f) f.onchange = function(){ readForm(); photoPick(f.files[0], function(u){ E.d.photo = u; renderSheets(); }); }; var v = sh.querySelector('#aiFile'); if (v) v.onchange = function(){ if (!v.files[0]) return; if (E.id) runAI(E, {file:v.files[0]}); else startBg({file:v.files[0]}); }; };
   SHEETS.push(s); renderSheets();
   return E;
+}
+var RUNNING = {};
+function bgParse(src, id){
+  id = id || ('u_' + uid());
+  RUNNING[id] = 1; BG[id] = 'Начинаю…';
+  store.set('menu_dishes', id, {name:'Разбираю рецепт…', emoji:'⏳', photo:'', aiStatus:'parsing', aiErr:'', link:src.url || '', meals:['l','d'], kind:'Другое', tags:[], ingr:[], steps:[], mode:'home', by:S.me, ts:Date.now(), deleted:false});
+  var st = function(t){ BG[id] = t.replace(/\s*\(.*?сек.*?\)/, ''); if (S.tab === 'Menu' || SHEETS.length) queueRender(); };
+  aiParse(src, st).then(function(r){
+    var E = {d:{}}; aiApply(E, r, src.url || '');
+    var x = E.d, data = {name:x.name, emoji:x.emoji, meals:x.meals, kind:x.kind, tags:x.tags, time:x.time, diff:x.diff, kcal:x.kcal, p:x.p, f:x.f, c:x.c, ingr:x.ingr, steps:x.steps, mode:'home', link:src.url || '', aiStatus:'done', aiNote:E.aiNote || '', aiErr:'', ts:Date.now()};
+    return store.set('menu_dishes', id, data).then(function(){
+      delete RUNNING[id]; delete BG[id];
+      var msg = '✨ Блюдо готово: ' + data.name + ' — ' + (data.ingr.length) + ' ингр., ' + (data.kcal || '?') + ' ккал';
+      toast(msg); notify('Наше меню', msg, 'ai_' + id);
+      if (r._cover) fetch(r._cover).then(function(z){ return z.blob(); }).then(function(b){ photoPick(b, function(u){ store.set('menu_dishes', id, {photo:u}); }); }).catch(function(){});
+    });
+  }).catch(function(e){
+    var m = (e && e.message) || 'Ошибка'; if (/Failed to fetch|NetworkError|Load failed/i.test(m)) m = 'Нет связи с сервисом. Проверь интернет и нажми «Повторить».';
+    delete RUNNING[id]; delete BG[id];
+    store.set('menu_dishes', id, {aiStatus:'error', aiErr:m, name:'Не получилось разобрать'});
+    toast('❌ ' + m);
+  });
+  return id;
+}
+function startBg(src){
+  if (!aiKey()){ openSheet(keySheet()); return; }
+  bgParse(src); closeAll(); A.tab({dataset:{t:'Menu'}});
+  toast('⏳ Разбираю в фоне — блюдо появится в меню. Можно кидать следующую ссылку');
 }
 function runAI(E, src){
   readForm(); E.ai = {busy:true, st:'Начинаю…'}; renderSheets();
@@ -971,7 +1018,8 @@ var A = {
   eSet: function(e){ readForm(); var E = curE(); E.d[e.dataset.k] = e.dataset.k === 'diff' ? +e.dataset.v : e.dataset.v; renderSheets(); },
   eMeal: function(e){ readForm(); var x = curE().d; x.meals = x.meals || []; var i = x.meals.indexOf(e.dataset.v); if (i >= 0) x.meals.splice(i, 1); else x.meals.push(e.dataset.v); renderSheets(); },
   ePhotoDel: function(){ readForm(); curE().d.photo = ''; renderSheets(); },
-  aiGo: function(){ var E = curE(), i = $('#aiUrl'), u = firstUrl(i && i.value) || (i && i.value.trim()); if (!u){ toast('Вставь ссылку'); return; } if (!/^https?:/.test(u)) u = 'https://' + u; E.aiUrl = u; runAI(E, {url:u}); },
+  aiGo: function(){ var E = curE(), i = $('#aiUrl'), u = firstUrl(i && i.value) || (i && i.value.trim()); if (!u){ toast('Вставь ссылку'); return; } if (!/^https?:/.test(u)) u = 'https://' + u; E.aiUrl = u; if (E.id) runAI(E, {url:u}); else startBg({url:u}); },
+  aiRetry: function(e){ var d = D(e.dataset.d); if (!d.link) return; closeAll(); bgParse({url:d.link}, d.id); toast('🔄 Разбираю заново…'); },
   aiKey: function(){ openSheet(keySheet()); },
   aiKeySave: function(e){
     var v = ($('#aiKeyIn').value || '').replace(/\s+/g, '');
@@ -1014,7 +1062,7 @@ document.addEventListener('click', function(ev){
 });
 document.addEventListener('input', function(ev){
   var t = ev.target;
-  if (t.id === 'qMenu'){ S.filt.q = t.value; $('#menuGrid').innerHTML = gridHtml(filtered(S.filt)); }
+  if (t.id === 'qMenu'){ S.filt.q = t.value; $('#menuGrid').innerHTML = gridHtml(filtered(S.filt, null, true)); }
   if (t.id === 'pkQ'){ var P = curP(); P.f.q = t.value; $('#pkGrid').innerHTML = gridHtml(filtered(P.f), P.sel, 'pkSel'); }
   if (t.id === 'pkNote'){ curP().note = t.value; }
   if (t.id === 'aiUrl'){ var E = curE(); if (E) E.aiUrl = t.value; }
@@ -1026,9 +1074,7 @@ function handleShare(){
   var u = firstUrl((Q.get('url') || '') + ' ' + (Q.get('text') || '') + ' ' + (Q.get('title') || ''));
   if (!u) return;
   try { history.replaceState(null, '', location.pathname + (DEMO ? '?demo=1' : '')); } catch(e){}
-  A.tab({dataset:{t:'Menu'}});
-  var E = editSheet(null); E.aiUrl = u; renderSheets();
-  if (aiKey()) runAI(E, {url:u}); else toast('Подключи ИИ один раз — и ссылки будут разбираться сами');
+  if (aiKey()) startBg({url:u}); else { A.tab({dataset:{t:'Menu'}}); var E = editSheet(null); E.aiUrl = u; renderSheets(); toast('Подключи ИИ один раз — и ссылки будут разбираться сами'); }
 }
 function show(id){ ['splash','login','app'].forEach(function(x){ $('#' + x).hidden = x !== id; }); }
 function personByEmail(em){ em = (em || '').toLowerCase(); return em === PEOPLE.n.email ? 'n' : 'a'; }
