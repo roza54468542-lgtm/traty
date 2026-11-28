@@ -551,7 +551,7 @@ function renderFeed(){
   if (!mine.length) html += '<div class="empty"><div class="big">📭</div>Пока тихо</div>';
   mine.forEach(function(e){ html += '<div class="ev' + (forMe(e) && e.ts > lastSeen ? ' new' : '') + '" data-act="' + (e.req ? 'disc' : '') + '" data-r="' + e.req + '"><div class="i">' + esc(e.ic) + '</div><div style="flex:1"><div>' + esc(e.txt) + '</div><div class="tm">' + (e.by === S.me ? 'ты · ' : '') + fmtT(e.ts) + '</div></div></div>'; });
   html += '</div><h2>Настройки</h2><div class="card mt" style="margin-bottom:12px"><div class="row between"><div>✨ <b>ИИ (Gemini)</b><div class="sub">' + (aiKey() ? 'подключён — разбирает рецепты по ссылкам и видео' : 'не подключён') + '</div></div><button class="btn ' + (aiKey() ? 'ghost' : 'p') + ' sm" data-act="aiKey">' + (aiKey() ? 'Изменить' : 'Подключить') + '</button></div></div><div class="card"><div class="row between"><div>Ты вошёл как <b>' + esc(nm(S.me)) + '</b><div class="sub">' + esc(S.email || 'демо') + '</div></div><button class="btn ghost sm" data-act="logout">Выйти</button></div>';
-  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.4</div></div>';
+  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.5</div></div>';
   $('#scrFeed').innerHTML = html;
 }
 function isIOS(){ return /iPhone|iPad|iPod/.test(navigator.userAgent); }
@@ -728,7 +728,18 @@ function photoPick(file, cb){
 
 
 // ---------- ИИ: разбор рецепта по ссылке / видео (Gemini) ----------
-var GEM_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+var GEM_MODELS = null, GEM_FALLBACK = ['gemini-flash-latest', 'gemini-3.8-flash'];
+function verOf(n){ var m = n.match(/gemini-(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : 0; }
+function loadModels(){
+  if (GEM_MODELS) return Promise.resolve(GEM_MODELS);
+  return fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', {headers:{'x-goog-api-key':aiKey()}}).then(function(r){ return r.json(); }).then(function(j){
+    var list = (j.models || []).filter(function(m){ return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0; }).map(function(m){ return m.name.replace('models/', ''); })
+      .filter(function(n){ return /^gemini-.*flash/.test(n) && !/lite|image|tts|audio|live|embedding|thinking|exp/.test(n); });
+    list.sort(function(a, b){ var pa = /preview/.test(a) ? 1 : 0, pb = /preview/.test(b) ? 1 : 0; return (verOf(b) - verOf(a)) || (pa - pb) || (a.length - b.length); });
+    GEM_MODELS = list.slice(0, 4).concat(GEM_FALLBACK.filter(function(x){ return list.indexOf(x) < 0; }));
+    return GEM_MODELS;
+  }).catch(function(){ GEM_MODELS = GEM_FALLBACK.slice(); return GEM_MODELS; });
+}
 function aiKey(){ return (S.meta.ai && S.meta.ai.key) || ''; }
 function blobB64(b){ return new Promise(function(ok, no){ var r = new FileReader(); r.onload = function(){ ok(String(r.result).split(',')[1]); }; r.onerror = no; r.readAsDataURL(b); }); }
 function firstUrl(t){ var m = String(t || '').match(/https?:\/\/[^\s"'<>]+/); return m ? m[0] : ''; }
@@ -744,6 +755,7 @@ var AI_PROMPT = 'Ты кулинарный помощник. Разбери ре
   'Если чего-то нет в видео — оцени разумно и упомяни в note. Если это вообще не рецепт еды — верни {"found":false,"note":"почему"}.';
 function geminiCall(parts, useUrlTool){
   var key = aiKey(), i = 0;
+  return loadModels().then(function(){ return tryModel(); });
   function tryModel(){
     var model = GEM_MODELS[i];
     var body = {contents:[{role:'user', parts:parts}], generationConfig:{temperature:0.2}};
@@ -758,14 +770,14 @@ function geminiCall(parts, useUrlTool){
           return JSON.parse(m[0]);
         }
         var msg = (x.j.error && x.j.error.message) || ('ошибка ' + x.st);
-        if ((x.st === 503 || x.st === 500 || x.st === 404) && i < GEM_MODELS.length - 1){ i++; return tryModel(); }
+        if (x.st === 400 && useUrlTool && /tool|url_context|google_search/i.test(msg)){ useUrlTool = false; return tryModel(); }
+        if ((x.st === 503 || x.st === 500 || x.st === 404 || /no longer available|not found|not supported/i.test(msg)) && i < GEM_MODELS.length - 1){ i++; return tryModel(); }
         if (x.st === 400 && /API key/i.test(msg)) throw new Error('Ключ ИИ не подходит. Проверь его в «Лента» → «ИИ».');
         if (x.st === 429) throw new Error('Лимит бесплатного ИИ на минуту исчерпан. Подожди минуту и нажми ещё раз.');
         if (x.st === 400 && /location|region/i.test(msg)) throw new Error('Google не пускает ИИ из этой страны без VPN: ' + msg);
         throw new Error('ИИ: ' + msg);
       });
   }
-  return tryModel();
 }
 function aiParse(src, st){
   if (!aiKey()) return Promise.reject(new Error('Сначала подключи ИИ (один раз): «Лента» → «ИИ»'));
