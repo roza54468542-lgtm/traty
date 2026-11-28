@@ -163,7 +163,7 @@ textarea.in{min-height:110px;resize:vertical;line-height:1.4}
 .toast{position:fixed;left:16px;right:16px;top:calc(12px + var(--safeT));z-index:80;background:var(--ink);color:#fff;border-radius:18px;padding:13px 16px;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:up .3s;max-width:540px;margin:0 auto;font-size:15px}
 .login{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px;max-width:420px;margin:0 auto}
 .logo{font-size:80px;text-align:center}
-.demo{position:fixed;top:calc(6px + var(--safeT));left:50%;transform:translateX(-50%);z-index:30;background:var(--plum);color:#fff;font-size:12px;padding:4px 10px;border-radius:999px}
+.demo{pointer-events:none;position:fixed;top:calc(6px + var(--safeT));left:50%;transform:translateX(-50%);z-index:30;background:var(--plum);color:#fff;font-size:12px;padding:4px 10px;border-radius:999px}
 .react{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .react button{font-size:22px;width:44px;height:44px;border-radius:14px;background:var(--bg)}
 .react button.on{background:var(--softY);outline:2px solid var(--mango)}
@@ -298,7 +298,7 @@ function onData(c, list, pending){
   else if (c === 'menu_events'){ S.events = list.sort(function(a,b){ return (b.ts||0) - (a.ts||0); }); checkNewEvents(); }
   else if (c === 'menu_meta'){ S.meta = {}; list.forEach(function(m){ S.meta[m.id] = m; }); }
   S.ready[c] = true;
-  if (COLS.every(function(k){ return S.ready[k]; })){ if (!shown){ shown = true; show('app'); } queueRender(); }
+  if (COLS.every(function(k){ return S.ready[k]; })){ if (!shown){ shown = true; show('app'); setTimeout(handleShare, 300); } queueRender(); }
 }
 var shown = false, rq = 0;
 function queueRender(){ if (rq) return; rq = requestAnimationFrame(function(){ rq = 0; render(); }); }
@@ -504,7 +504,7 @@ var STATS = {};
 function renderMenu(){
   STATS = dishStats();
   var f = S.filt, list = filtered(f);
-  var html = '<div class="row between"><h1>Меню</h1><button class="btn sm" data-act="editDish">＋ Блюдо</button></div><div class="sub">' + dishList().length + ' блюд в базе</div>';
+  var html = '<div class="row between"><h1>Меню</h1><div class="row"><button class="btn p sm" data-act="aiAdd">✨ По ссылке</button><button class="btn sm" data-act="editDish">＋</button></div></div><div class="sub">' + dishList().length + ' блюд в базе</div>';
   html += '<input class="search mt" id="qMenu" placeholder="🔍 Поиск: блюдо, продукт, тег" value="' + esc(f.q) + '">';
   html += '<div class="mt">' + chipsHtml(f, 'menu') + '</div>';
   html += '<div id="menuGrid">' + gridHtml(list) + '</div>';
@@ -550,8 +550,8 @@ function renderFeed(){
   html += '<div class="mt">';
   if (!mine.length) html += '<div class="empty"><div class="big">📭</div>Пока тихо</div>';
   mine.forEach(function(e){ html += '<div class="ev' + (forMe(e) && e.ts > lastSeen ? ' new' : '') + '" data-act="' + (e.req ? 'disc' : '') + '" data-r="' + e.req + '"><div class="i">' + esc(e.ic) + '</div><div style="flex:1"><div>' + esc(e.txt) + '</div><div class="tm">' + (e.by === S.me ? 'ты · ' : '') + fmtT(e.ts) + '</div></div></div>'; });
-  html += '</div><h2>Настройки</h2><div class="card"><div class="row between"><div>Ты вошёл как <b>' + esc(nm(S.me)) + '</b><div class="sub">' + esc(S.email || 'демо') + '</div></div><button class="btn ghost sm" data-act="logout">Выйти</button></div>';
-  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.2</div></div>';
+  html += '</div><h2>Настройки</h2><div class="card mt" style="margin-bottom:12px"><div class="row between"><div>✨ <b>ИИ (Gemini)</b><div class="sub">' + (aiKey() ? 'подключён — разбирает рецепты по ссылкам и видео' : 'не подключён') + '</div></div><button class="btn ' + (aiKey() ? 'ghost' : 'p') + ' sm" data-act="aiKey">' + (aiKey() ? 'Изменить' : 'Подключить') + '</button></div></div><div class="card"><div class="row between"><div>Ты вошёл как <b>' + esc(nm(S.me)) + '</b><div class="sub">' + esc(S.email || 'демо') + '</div></div><button class="btn ghost sm" data-act="logout">Выйти</button></div>';
+  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.3</div></div>';
   $('#scrFeed').innerHTML = html;
 }
 function isIOS(){ return /iPhone|iPad|iPod/.test(navigator.userAgent); }
@@ -673,6 +673,16 @@ function editSheet(id){
   var s = {fn:function(){
     var x = E.d;
     var h = '<h1>' + (id ? 'Изменить блюдо' : 'Новое блюдо') + '</h1>';
+    var ai = E.ai || {};
+    h += '<div class="card mt" style="background:linear-gradient(135deg,#FFF1E6,#FFE3EE)"><div style="font-weight:900;font-size:17px">✨ Заполнить с помощью ИИ</div><div class="sub">Ссылка на ТикТок, YouTube, Instagram или сайт с рецептом — ИИ сам запишет рецепт, ингредиенты и КБЖУ</div>';
+    if (!aiKey()) h += '<button class="btn p full mt" data-act="aiKey">Подключить ИИ (1 раз, бесплатно)</button>';
+    else {
+      h += '<input class="in mt" id="aiUrl" inputmode="url" placeholder="Вставь ссылку…" value="' + esc(E.aiUrl || '') + '">';
+      h += '<div class="split mt"><button class="btn p sm" data-act="aiGo"' + (ai.busy ? ' disabled' : '') + '>' + (ai.busy ? '⏳ Разбираю…' : '✨ Разобрать') + '</button><label class="btn w sm">📹 Видео с телефона<input type="file" accept="video/*" id="aiFile" hidden></label></div>';
+    }
+    h += '<div class="sub mt" id="aiSt"' + (ai.err ? ' style="color:var(--berry)"' : '') + '>' + esc(ai.st || '') + '</div>';
+    if (E.aiNote) h += '<div class="sub mt" style="font-size:12px">ℹ️ ' + esc(E.aiNote) + '</div>';
+    h += '</div>';
     h += '<div class="row mt" style="align-items:flex-end"><div style="width:84px"><label class="f">Эмодзи</label><input class="in" id="eEmoji" value="' + esc(x.emoji) + '" style="text-align:center;font-size:26px"></div><div style="flex:1"><label class="f">Название</label><input class="in" id="eName" value="' + esc(x.name) + '" placeholder="Например, Сырники"></div></div>';
     h += '<label class="f">Фото</label><div class="row">' + (x.photo ? '<div class="em" style="width:64px;height:64px;border-radius:16px;background:url(' + esc(x.photo) + ') center/cover"></div><button class="btn ghost sm" data-act="ePhotoDel">Убрать</button>' : '') + '<label class="btn w sm">📷 Выбрать фото<input type="file" accept="image/*" id="ePhoto" hidden></label></div>';
     h += '<label class="f">Как едим</label><div class="seg"><button data-act="eSet" data-k="mode" data-v="home" class="' + (x.mode !== 'delivery' ? 'on' : '') + '">👨‍🍳 Готовим сами</button><button data-act="eSet" data-k="mode" data-v="delivery" class="' + (x.mode === 'delivery' ? 'on' : '') + '">🛵 Доставка</button></div>';
@@ -687,8 +697,18 @@ function editSheet(id){
     h += '<button class="btn g full mt2" data-act="eSave">💾 Сохранить</button>';
     return h;
   }};
-  s.E = E; s.after = function(sh){ var f = sh.querySelector('#ePhoto'); if (f) f.onchange = function(){ readForm(); photoPick(f.files[0], function(u){ E.d.photo = u; renderSheets(); }); }; };
+  s.E = E; s.after = function(sh){ var f = sh.querySelector('#ePhoto'); if (f) f.onchange = function(){ readForm(); photoPick(f.files[0], function(u){ E.d.photo = u; renderSheets(); }); }; var v = sh.querySelector('#aiFile'); if (v) v.onchange = function(){ if (v.files[0]) runAI(E, {file:v.files[0]}); }; };
   SHEETS.push(s); renderSheets();
+  return E;
+}
+function runAI(E, src){
+  readForm(); E.ai = {busy:true, st:'Начинаю…'}; renderSheets();
+  var st = function(t){ E.ai.st = t; var el = document.getElementById('aiSt'); if (el) el.textContent = t; };
+  aiParse(src, st).then(function(r){
+    aiApply(E, r, src.url || E.d.link);
+    E.ai = {st:'✅ Готово! Проверь и нажми «Сохранить» внизу.'}; renderSheets();
+    if (r._cover && !E.d.photo) fetch(r._cover).then(function(x){ return x.blob(); }).then(function(b){ photoPick(b, function(u){ if (!E.d.photo){ E.d.photo = u; renderSheets(); } }); }).catch(function(){});
+  }).catch(function(e){ E.ai = {st:'❌ ' + (e && e.message || 'Ошибка'), err:true}; renderSheets(); });
 }
 function curE(){ var t = SHEETS[SHEETS.length - 1]; return t && t.E; }
 function readForm(){
@@ -696,7 +716,7 @@ function readForm(){
   x.name = v('eName').trim(); x.emoji = v('eEmoji').trim() || '🍽️';
   x.tags = v('eTags').split(',').map(function(t){ return t.trim(); }).filter(Boolean);
   x.time = +v('eTime') || ''; x.kcal = +v('eK') || ''; x.p = +v('eP') || ''; x.f = +v('eF') || ''; x.c = +v('eC') || '';
-  x.ingr = v('eIngr').split('\n').map(function(l){ l = l.trim(); if (!l) return null; var m = l.match(/^(.*?)\s*[—–\-:]\s*([\d.,]+)\s*(.*)$/) || l.match(/^(.*?)\s+([\d.,]+)\s*([^\d]*)$/); return m ? m[1].trim() + '|' + parseFloat(m[2].replace(',', '.')) + '|' + m[3].trim() : l + '||'; }).filter(Boolean);
+  x.ingr = v('eIngr').split('\n').map(function(l){ l = l.trim(); if (!l) return null; var m = l.match(/^(.*?)\s*[—–\-:]\s*([\d.,]+)\s*(.*)$/) || l.match(/^(.*?)\s+([\d.,]+)\s*([^\d]*)$/); if (m) return m[1].trim() + '|' + parseFloat(m[2].replace(',', '.')) + '|' + m[3].trim(); var m2 = l.match(/^(.*?)\s+[—–]\s+(.*)$/); return m2 ? m2[1].trim() + '||' + m2[2].trim() : l + '||'; }).filter(Boolean);
   x.steps = v('eSteps').split('\n').map(function(l){ return l.trim(); }).filter(Boolean);
   x.link = v('eLink').trim();
 }
@@ -704,6 +724,116 @@ function photoPick(file, cb){
   if (!file) return; var rd = new FileReader();
   rd.onload = function(){ var img = new Image(); img.onload = function(){ var m = 640, w = img.width, h = img.height, k = Math.min(1, m / Math.max(w, h)); var c = document.createElement('canvas'); c.width = Math.round(w*k); c.height = Math.round(h*k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); cb(c.toDataURL('image/jpeg', 0.72)); }; img.src = rd.result; };
   rd.readAsDataURL(file);
+}
+
+
+// ---------- ИИ: разбор рецепта по ссылке / видео (Gemini) ----------
+var GEM_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+function aiKey(){ return (S.meta.ai && S.meta.ai.key) || ''; }
+function blobB64(b){ return new Promise(function(ok, no){ var r = new FileReader(); r.onload = function(){ ok(String(r.result).split(',')[1]); }; r.onerror = no; r.readAsDataURL(b); }); }
+function firstUrl(t){ var m = String(t || '').match(/https?:\/\/[^\s"'<>]+/); return m ? m[0] : ''; }
+function isTT(u){ return /(^|\.)tiktok\.com\//i.test(u.replace(/^https?:\/\//, '')) || /\/\/(vm|vt)\.tiktok\.com/i.test(u); }
+function isYT(u){ return /youtube\.com\/|youtu\.be\//i.test(u); }
+var AI_PROMPT = 'Ты кулинарный помощник. Разбери рецепт из присланного материала (видео, озвучка, текст на экране, описание, страница). ' +
+  'Верни ТОЛЬКО JSON без пояснений, по-русски, такой формы: ' +
+  '{"found":true,"name":"название блюда","emoji":"один эмодзи","meals":["b","l","d","s"],"kind":"одно из: ' + KINDS.join(', ') + '","tags":["до 4 коротких тегов, например Быстро, Белок, ПП, Сладкое, Без сахара"],' +
+  '"time":минуты_числом,"diff":1|2|3,"kcal":число,"p":число,"f":число,"c":число,' +
+  '"ingr":[{"n":"продукт","q":число_или_null,"u":"г|кг|мл|л|шт|ст. л.|ч. л.|зубч.|щепотка|пучок|по вкусу"}],"steps":["короткий шаг 1","шаг 2"],"note":"что пришлось додумать"}. ' +
+  'Правила: meals — коды приёмов пищи (b завтрак, l обед, d ужин, s перекус), подходящие блюду. Ингредиенты пересчитай НА 2 ПОРЦИИ (на двоих), количества числом в указанной единице. ' +
+  'КБЖУ (kcal, p белки г, f жиры г, c углеводы г) — на ОДНУ порцию, посчитай по ингредиентам и граммовкам. Шаги — понятные, с временем и температурой, если они есть. ' +
+  'Если чего-то нет в видео — оцени разумно и упомяни в note. Если это вообще не рецепт еды — верни {"found":false,"note":"почему"}.';
+function geminiCall(parts, useUrlTool){
+  var key = aiKey(), i = 0;
+  function tryModel(){
+    var model = GEM_MODELS[i];
+    var body = {contents:[{role:'user', parts:parts}], generationConfig:{temperature:0.2}};
+    if (useUrlTool) body.tools = [{url_context:{}}, {google_search:{}}]; else body.generationConfig.responseMimeType = 'application/json';
+    return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {method:'POST', headers:{'Content-Type':'application/json', 'x-goog-api-key':key}, body:JSON.stringify(body)})
+      .then(function(r){ return r.json().then(function(j){ return {st:r.status, j:j}; }); })
+      .then(function(x){
+        if (x.st === 200){
+          var t = ((((x.j.candidates || [])[0] || {}).content || {}).parts || []).map(function(p){ return p.text || ''; }).join('');
+          var m = t.replace(/```json|```/g, '').match(/\{[\s\S]*\}/);
+          if (!m) throw new Error('ИИ не вернул рецепт. Попробуй ещё раз.');
+          return JSON.parse(m[0]);
+        }
+        var msg = (x.j.error && x.j.error.message) || ('ошибка ' + x.st);
+        if ((x.st === 503 || x.st === 500 || x.st === 404) && i < GEM_MODELS.length - 1){ i++; return tryModel(); }
+        if (x.st === 400 && /API key/i.test(msg)) throw new Error('Ключ ИИ не подходит. Проверь его в «Лента» → «ИИ».');
+        if (x.st === 429) throw new Error('Лимит бесплатного ИИ на минуту исчерпан. Подожди минуту и нажми ещё раз.');
+        if (x.st === 400 && /location|region/i.test(msg)) throw new Error('Google не пускает ИИ из этой страны без VPN: ' + msg);
+        throw new Error('ИИ: ' + msg);
+      });
+  }
+  return tryModel();
+}
+function aiParse(src, st){
+  if (!aiKey()) return Promise.reject(new Error('Сначала подключи ИИ (один раз): «Лента» → «ИИ»'));
+  var out = {cover:'', link:src.url || ''};
+  var p;
+  if (src.file){
+    if (src.file.size > 19 * 1024 * 1024) return Promise.reject(new Error('Видео больше 19 МБ — обрежь или пришли ссылку.'));
+    st('Читаю видео…');
+    p = blobB64(src.file).then(function(b){ st('ИИ смотрит видео… (10–40 сек)'); return geminiCall([{inline_data:{mime_type:src.file.type || 'video/mp4', data:b}}, {text:AI_PROMPT}]); });
+  } else if (isTT(src.url)){
+    st('Скачиваю видео из ТикТока…');
+    p = fetch('https://www.tikwm.com/api/?url=' + encodeURIComponent(src.url) + '&hd=0').then(function(r){ return r.json(); }).then(function(j){
+      if (!j || j.code !== 0 || !j.data) throw new Error('tikwm');
+      var d = j.data, cap = (d.title || '').trim(); out.cover = d.origin_cover || d.cover || '';
+      var parts = [];
+      if (d.images && d.images.length){
+        st('Скачиваю фото из поста…');
+        return Promise.all(d.images.slice(0, 8).map(function(u){ return fetch(u).then(function(r){ return r.blob(); }).then(blobB64).catch(function(){ return null; }); })).then(function(bs){
+          bs.forEach(function(b){ if (b) parts.push({inline_data:{mime_type:'image/jpeg', data:b}}); });
+          parts.push({text:'Описание поста: ' + cap + '\n\n' + AI_PROMPT}); st('ИИ разбирает пост…'); return geminiCall(parts);
+        });
+      }
+      if (d.size && d.size > 19 * 1024 * 1024){ parts.push({text:'Видео слишком большое, есть только описание из ТикТока: ' + cap + '\n\n' + AI_PROMPT}); st('Видео большое — ИИ разбирает описание…'); return geminiCall(parts); }
+      return fetch(d.play).then(function(r){ if (!r.ok) throw new Error('video'); return r.blob(); }).then(blobB64).then(function(b){
+        parts.push({inline_data:{mime_type:'video/mp4', data:b}});
+        parts.push({text:(cap ? 'Описание под видео: ' + cap + '\n\n' : '') + AI_PROMPT});
+        st('ИИ смотрит видео и слушает озвучку… (10–40 сек)'); return geminiCall(parts);
+      }).catch(function(e){ if (e && e.message && e.message.indexOf('ИИ') === 0) throw e; st('Видео не скачалось — ИИ разбирает описание…'); return geminiCall([{text:'Описание видео из ТикТока: ' + cap + '\n\n' + AI_PROMPT}]); });
+    }).catch(function(e){
+      if (e && e.message && e.message !== 'tikwm') throw e;
+      st('Пробую через описание видео…');
+      return fetch('https://www.tiktok.com/oembed?url=' + encodeURIComponent(src.url)).then(function(r){ return r.json(); }).then(function(o){ out.cover = o.thumbnail_url || ''; return geminiCall([{text:'Описание видео из ТикТока: ' + (o.title || '') + '\nСсылка: ' + src.url + '\n\n' + AI_PROMPT}]); });
+    });
+  } else if (isYT(src.url)){
+    st('ИИ смотрит видео с YouTube… (до минуты)');
+    p = geminiCall([{file_data:{file_uri:src.url}}, {text:AI_PROMPT}]);
+  } else {
+    st('ИИ читает страницу…');
+    p = geminiCall([{text:'Открой и прочитай эту страницу: ' + src.url + '\n\n' + AI_PROMPT}], true);
+  }
+  return p.then(function(r){ r._cover = out.cover; return r; });
+}
+function aiApply(E, r, link){
+  if (!r || r.found === false) throw new Error('Похоже, тут нет рецепта. ' + (r && r.note ? r.note : ''));
+  var x = E.d, num = function(v){ v = parseFloat(v); return isNaN(v) ? '' : Math.round(v); };
+  x.name = String(r.name || x.name || '').trim() || 'Блюдо из видео';
+  x.emoji = r.emoji || x.emoji || '🍽️';
+  x.meals = (r.meals || []).filter(function(m){ return MEAL[m]; }); if (!x.meals.length) x.meals = ['l','d'];
+  x.kind = KINDS.indexOf(r.kind) >= 0 ? r.kind : 'Другое';
+  x.tags = (r.tags || []).slice(0, 5).map(String);
+  x.time = num(r.time); x.diff = Math.min(3, Math.max(1, +r.diff || 1));
+  x.kcal = num(r.kcal); x.p = num(r.p); x.f = num(r.f); x.c = num(r.c);
+  x.ingr = (r.ingr || []).map(function(i){ var q = parseFloat(i.q); return String(i.n || '').trim() + '|' + (isNaN(q) ? '' : Math.round(q * 100) / 100) + '|' + String(i.u || '').trim(); }).filter(function(s){ return s[0] !== '|'; });
+  x.steps = (r.steps || []).map(String).filter(Boolean);
+  x.mode = 'home'; if (link) x.link = link;
+  E.aiNote = r.note || '';
+}
+function keySheet(){
+  return function(){
+    var k = aiKey();
+    return '<h1>✨ Подключить ИИ</h1><div class="sub">Нужно один раз — потом работает у вас обоих. Бесплатно.</div>' +
+      '<div class="card mt"><div class="step"><b>1</b><div>Открой <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--tomato)">aistudio.google.com/apikey</a> и войди своим Google-аккаунтом.</div></div>' +
+      '<div class="step"><b>2</b><div>Нажми <b>«Create API key»</b> (если спросит проект — выбери любой или создай).</div></div>' +
+      '<div class="step"><b>3</b><div>Скопируй ключ (начинается на <b>AIza…</b>) и вставь ниже.</div></div></div>' +
+      '<label class="f">Ключ Gemini</label><input class="in" id="aiKeyIn" type="password" autocomplete="off" placeholder="AIza…" value="' + esc(k) + '">' +
+      '<button class="btn g full mt" data-act="aiKeySave">💾 Сохранить</button>' + (k ? '<button class="btn ghost full mt sm" data-act="aiKeyDel">Отключить ИИ</button>' : '') +
+      '<div class="sub mt" style="font-size:12px">Ключ хранится в вашей общей базе, доступ к ней только у вас двоих.</div>';
+  };
 }
 
 // ---------- режим готовки ----------
@@ -802,6 +932,11 @@ var A = {
   eSet: function(e){ readForm(); var E = curE(); E.d[e.dataset.k] = e.dataset.k === 'diff' ? +e.dataset.v : e.dataset.v; renderSheets(); },
   eMeal: function(e){ readForm(); var x = curE().d; x.meals = x.meals || []; var i = x.meals.indexOf(e.dataset.v); if (i >= 0) x.meals.splice(i, 1); else x.meals.push(e.dataset.v); renderSheets(); },
   ePhotoDel: function(){ readForm(); curE().d.photo = ''; renderSheets(); },
+  aiGo: function(){ var E = curE(), i = $('#aiUrl'), u = firstUrl(i && i.value) || (i && i.value.trim()); if (!u){ toast('Вставь ссылку'); return; } if (!/^https?:/.test(u)) u = 'https://' + u; E.aiUrl = u; runAI(E, {url:u}); },
+  aiKey: function(){ openSheet(keySheet()); },
+  aiKeySave: function(){ var v = ($('#aiKeyIn').value || '').trim(); if (!/^AIza[\w-]{20,}$/.test(v)){ toast('Это не похоже на ключ Gemini — он начинается на AIza'); return; } store.set('menu_meta', 'ai', {key:v, by:S.me, ts:Date.now()}).then(function(){ toast('✨ ИИ подключён'); }); closeSheet(); },
+  aiKeyDel: function(){ store.set('menu_meta', 'ai', {key:''}); closeSheet(); },
+  aiAdd: function(){ editSheet(null); },
   eSave: function(){
     readForm(); var E = curE(), x = E.d; if (!x.name){ toast('Впиши название'); return; }
     var id = E.id || ('u_' + uid()); var data = {name:x.name, emoji:x.emoji, photo:x.photo || '', meals:x.meals && x.meals.length ? x.meals : ['l','d'], kind:x.kind || 'Другое', tags:x.tags, time:x.time, diff:x.diff || 1, kcal:x.kcal, p:x.p, f:x.f, c:x.c, mode:x.mode || 'home', ingr:x.ingr, steps:x.steps, link:x.link, by:S.me, ts:Date.now(), deleted:false};
@@ -835,10 +970,19 @@ document.addEventListener('input', function(ev){
   if (t.id === 'qMenu'){ S.filt.q = t.value; $('#menuGrid').innerHTML = gridHtml(filtered(S.filt)); }
   if (t.id === 'pkQ'){ var P = curP(); P.f.q = t.value; $('#pkGrid').innerHTML = gridHtml(filtered(P.f), P.sel, 'pkSel'); }
   if (t.id === 'pkNote'){ curP().note = t.value; }
+  if (t.id === 'aiUrl'){ var E = curE(); if (E) E.aiUrl = t.value; }
 });
 document.addEventListener('keydown', function(ev){ if (ev.key === 'Enter' && ev.target.id === 'chatIn'){ ev.preventDefault(); var b = ev.target.parentNode.querySelector('[data-act="chat"]'); if (b) A.chat(b); } });
 
 // ---------- запуск ----------
+function handleShare(){
+  var u = firstUrl((Q.get('url') || '') + ' ' + (Q.get('text') || '') + ' ' + (Q.get('title') || ''));
+  if (!u) return;
+  try { history.replaceState(null, '', location.pathname + (DEMO ? '?demo=1' : '')); } catch(e){}
+  A.tab({dataset:{t:'Menu'}});
+  var E = editSheet(null); E.aiUrl = u; renderSheets();
+  if (aiKey()) runAI(E, {url:u}); else toast('Подключи ИИ один раз — и ссылки будут разбираться сами');
+}
 function show(id){ ['splash','login','app'].forEach(function(x){ $('#' + x).hidden = x !== id; }); }
 function personByEmail(em){ em = (em || '').toLowerCase(); return em === PEOPLE.n.email ? 'n' : 'a'; }
 function start(){ S.ready = {}; store.listen(onData); setInterval(remindLoop, 60000); setTimeout(remindLoop, 4000); }
