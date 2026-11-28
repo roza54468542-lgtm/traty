@@ -182,6 +182,7 @@ textarea.in{min-height:110px;resize:vertical;line-height:1.4}
   <label class="f">Пароль</label><input class="in" id="lPass" type="password" autocomplete="current-password">
   <p id="lErr" style="color:var(--berry);min-height:20px"></p>
   <button class="btn full" id="lBtn">Войти</button>
+  <button type="button" class="btn ghost full mt" id="lReset">Забыл пароль — прислать ссылку на почту</button>
 </form>
 
 <div id="app" hidden>
@@ -544,7 +545,7 @@ function renderFeed(){
   if (!mine.length) html += '<div class="empty"><div class="big">📭</div>Пока тихо</div>';
   mine.forEach(function(e){ html += '<div class="ev' + (forMe(e) && e.ts > lastSeen ? ' new' : '') + '" data-act="' + (e.req ? 'disc' : '') + '" data-r="' + e.req + '"><div class="i">' + esc(e.ic) + '</div><div style="flex:1"><div>' + esc(e.txt) + '</div><div class="tm">' + (e.by === S.me ? 'ты · ' : '') + fmtT(e.ts) + '</div></div></div>'; });
   html += '</div><h2>Настройки</h2><div class="card"><div class="row between"><div>Ты вошёл как <b>' + esc(nm(S.me)) + '</b><div class="sub">' + esc(S.email || 'демо') + '</div></div><button class="btn ghost sm" data-act="logout">Выйти</button></div>';
-  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.0</div></div>';
+  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.1</div></div>';
   $('#scrFeed').innerHTML = html;
 }
 function isIOS(){ return /iPhone|iPad|iPod/.test(navigator.userAgent); }
@@ -850,8 +851,14 @@ if (DEMO){
     var em = $('#lEmail').value.trim(), pw = $('#lPass').value, err = $('#lErr'), btn = $('#lBtn');
     if (!em || !pw){ err.textContent = 'Впиши почту и пароль.'; return; }
     err.textContent = ''; btn.disabled = true; btn.textContent = 'Входим…';
-    firebase.auth().signInWithEmailAndPassword(em, pw).catch(function(x){ var c = x && x.code; err.textContent = c === 'auth/too-many-requests' ? 'Слишком много попыток. Подожди пару минут.' : c === 'auth/network-request-failed' ? 'Нет интернета.' : 'Неверная почта или пароль.'; }).then(function(){ btn.disabled = false; btn.textContent = 'Войти'; });
+    firebase.auth().signInWithEmailAndPassword(em, pw).catch(function(x){ var c = x && x.code; err.textContent = (c === 'auth/too-many-requests' ? 'Слишком много попыток. Подожди пару минут или сбрось пароль.' : c === 'auth/network-request-failed' ? 'Нет интернета.' : c === 'auth/invalid-email' ? 'Почта введена с ошибкой.' : c === 'auth/invalid-credential' || c === 'auth/wrong-password' || c === 'auth/user-not-found' ? 'Неверная почта или пароль. Пароль тот же, что в «Наших тратах». Не помнишь — нажми кнопку ниже.' : 'Ошибка входа') + (c ? ' (' + c + ')' : ''); }).then(function(){ btn.disabled = false; btn.textContent = 'Войти'; });
   });
+  $('#lReset').addEventListener('click', function(){
+    var em = $('#lEmail').value.trim(), err = $('#lErr');
+    if (!em){ err.textContent = 'Сначала впиши почту.'; return; }
+    firebase.auth().sendPasswordResetEmail(em).then(function(){ err.style.color = 'var(--basil)'; err.textContent = 'Письмо отправлено на ' + em + '. Открой ссылку, задай новый пароль и войди. Проверь и папку «Спам».'; }).catch(function(x){ err.textContent = 'Не получилось отправить (' + (x && x.code) + ')'; });
+  });
+  setTimeout(function(){ if (!$('#splash').hidden) $('#splashTxt').textContent = 'Долго грузится… Проверь интернет. Если не помогает — закрой и открой приложение.'; }, 12000);
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:'){ window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); }); }
 document.addEventListener('visibilitychange', function(){ if (!document.hidden && shown){ render(); remindLoop(); } });
