@@ -551,7 +551,7 @@ function renderFeed(){
   if (!mine.length) html += '<div class="empty"><div class="big">📭</div>Пока тихо</div>';
   mine.forEach(function(e){ html += '<div class="ev' + (forMe(e) && e.ts > lastSeen ? ' new' : '') + '" data-act="' + (e.req ? 'disc' : '') + '" data-r="' + e.req + '"><div class="i">' + esc(e.ic) + '</div><div style="flex:1"><div>' + esc(e.txt) + '</div><div class="tm">' + (e.by === S.me ? 'ты · ' : '') + fmtT(e.ts) + '</div></div></div>'; });
   html += '</div><h2>Настройки</h2><div class="card mt" style="margin-bottom:12px"><div class="row between"><div>✨ <b>ИИ (Gemini)</b><div class="sub">' + (aiKey() ? 'подключён — разбирает рецепты по ссылкам и видео' : 'не подключён') + '</div></div><button class="btn ' + (aiKey() ? 'ghost' : 'p') + ' sm" data-act="aiKey">' + (aiKey() ? 'Изменить' : 'Подключить') + '</button></div></div><div class="card"><div class="row between"><div>Ты вошёл как <b>' + esc(nm(S.me)) + '</b><div class="sub">' + esc(S.email || 'демо') + '</div></div><button class="btn ghost sm" data-act="logout">Выйти</button></div>';
-  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.6</div></div>';
+  html += '<div class="sub mt">Решающее слово сейчас у: <b>' + esc(nm(turn())) + '</b> 👑</div><div class="sub mt">Тихие часы: ' + CFG.quietFrom + ':00–' + CFG.quietTo + ':00 · напоминание через ' + CFG.remindMinutes + ' мин</div><div class="sub mt">Версия 1.7</div></div>';
   $('#scrFeed').innerHTML = html;
 }
 function isIOS(){ return /iPhone|iPad|iPod/.test(navigator.userAgent); }
@@ -711,7 +711,7 @@ function runAI(E, src){
     aiApply(E, r, src.url || E.d.link);
     E.ai = {st:'✅ Готово! Проверь и нажми «Сохранить» внизу.'}; renderSheets();
     if (r._cover && !E.d.photo) fetch(r._cover).then(function(x){ return x.blob(); }).then(function(b){ photoPick(b, function(u){ if (!E.d.photo){ E.d.photo = u; renderSheets(); } }); }).catch(function(){});
-  }).catch(function(e){ E.ai = {st:'❌ ' + (e && e.message || 'Ошибка'), err:true}; renderSheets(); });
+  }).catch(function(e){ var m = (e && e.message) || 'Ошибка'; if (/Failed to fetch|NetworkError|Load failed/i.test(m)) m = 'Нет связи с сервисом. Проверь интернет и нажми «Разобрать» ещё раз.'; E.ai = {st:'❌ ' + m, err:true}; renderSheets(); });
 }
 function curE(){ var t = SHEETS[SHEETS.length - 1]; return t && t.E; }
 function readForm(){
@@ -797,7 +797,8 @@ function aiParse(src, st){
     p = blobB64(src.file).then(function(b){ st('ИИ смотрит видео… (10–40 сек)'); return geminiCall([{inline_data:{mime_type:src.file.type || 'video/mp4', data:b}}, {text:AI_PROMPT}]); });
   } else if (isTT(src.url)){
     st('Скачиваю видео из ТикТока…');
-    p = fetch('https://www.tikwm.com/api/?url=' + encodeURIComponent(src.url) + '&hd=0').then(function(r){ return r.json(); }).then(function(j){
+    var tw = function(){ return fetch('https://www.tikwm.com/api/?url=' + encodeURIComponent(src.url) + '&hd=0').then(function(r){ return r.json(); }); };
+    p = tw().catch(function(){ st('Повторяю загрузку видео…'); return new Promise(function(ok){ setTimeout(ok, 2000); }).then(tw); }).catch(function(){ return null; }).then(function(j){
       if (!j || j.code !== 0 || !j.data) throw new Error('tikwm');
       var d = j.data, cap = (d.title || '').trim(); out.cover = d.origin_cover || d.cover || '';
       var parts = [];
@@ -816,8 +817,13 @@ function aiParse(src, st){
       }).catch(function(e){ if (e && e.message && e.message.indexOf('ИИ') === 0) throw e; st('Видео не скачалось — ИИ разбирает описание…'); return geminiCall([{text:'Описание видео из ТикТока: ' + cap + '\n\n' + AI_PROMPT}]); });
     }).catch(function(e){
       if (e && e.message && e.message !== 'tikwm') throw e;
-      st('Пробую через описание видео…');
-      return fetch('https://www.tiktok.com/oembed?url=' + encodeURIComponent(src.url)).then(function(r){ return r.json(); }).then(function(o){ out.cover = o.thumbnail_url || ''; return geminiCall([{text:'Описание видео из ТикТока: ' + (o.title || '') + '\nСсылка: ' + src.url + '\n\n' + AI_PROMPT}]); });
+      st('Видео не скачалось — разбираю по описанию…');
+      return fetch('https://www.tiktok.com/oembed?url=' + encodeURIComponent(src.url)).then(function(r){ return r.json(); }).catch(function(){ return {}; }).then(function(o){
+        out.cover = o.thumbnail_url || '';
+        if (o.title) return geminiCall([{text:'Описание видео из ТикТока (автор ' + (o.author_name || '?') + '): ' + o.title + '\nСсылка: ' + src.url + '\n\n' + AI_PROMPT}]);
+        st('ИИ сам ищет рецепт по ссылке…');
+        return geminiCall([{text:'Найди и прочитай рецепт из этого видео ТикТок: ' + src.url + '\n\n' + AI_PROMPT}], true);
+      });
     });
   } else if (isYT(src.url)){
     st('ИИ смотрит видео с YouTube… (до минуты)');

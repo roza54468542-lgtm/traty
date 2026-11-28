@@ -1,5 +1,5 @@
 // Офлайн-кэш приложения. При обновлении файлов поменяй номер версии.
-var CACHE = 'nashe-menyu-v8';
+var CACHE = 'nashe-menyu-v9';
 var SHELL = ['./', './index.html', './config.js', './dishes.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
