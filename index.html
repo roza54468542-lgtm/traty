@@ -1111,7 +1111,7 @@ W.balance = function(){
   var exp = mt.filter(function(t){ return t.type === 'expense'; }), spent = sum(exp), got = sum(mt.filter(function(t){ return t.type === 'income'; }));
   var per = {a:0,n:0,s:0}; exp.forEach(function(t){ per[t.who] = (per[t.who] || 0) + t.amount; });
   var noStart = S.settings.startBalance === undefined && !DEMO;
-  return '<section class="hero"><div><div class="lbl">Общий баланс</div>' + (noStart ? '<div class="big" style="font-size:22px;line-height:1.3">Загружаю…</div><button class="btn ghost sm" data-go="settings" style="margin-top:6px">База не отдала стартовую сумму — подробнее</button>' : '<div class="big" data-num="h-bal" data-v="' + balance() + '"></div>') + '</div>' +
+  return '<section class="hero"><div><div class="lbl">Общий баланс</div>' + (noStart ? '<div class="big" style="font-size:22px;line-height:1.3">Загружаю…</div><p style="margin:6px 0 8px;font-size:13px;opacity:.75">В базе нет стартовой суммы. Если у Насти баланс правильный — открой приложение у неё, оно само вернёт сумму в базу. Или впиши, сколько денег сейчас:</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="bal">Вписать баланс</button><button class="btn ghost sm" data-go="settings">Подробнее</button></div>' : '<div class="big" data-num="h-bal" data-v="' + balance() + '"></div>') + '</div>' +
     '<div class="split" aria-hidden="true">' + WHO.map(function(k){ return '<i data-ak="h-sp-' + k + '" data-kind="w" data-a="' + (spent ? per[k] / spent * 100 : 0).toFixed(2) + '" style="background:var(--p' + k + ')"></i>'; }).join('') + '</div>' +
     '<div class="row"><div><small>Траты за ' + esc(monthName(m)) + '</small><b data-num="h-spent" data-v="' + spent + '"></b></div><div><small>Пополнения</small><b data-num="h-got" data-pre="+" data-v="' + got + '"></b></div></div></section>';
 };
@@ -1494,7 +1494,7 @@ function vSettings(){
       '<div class="stack" style="margin-top:12px"><button class="btn danger" data-act="logout">Выйти</button></div></section>';
     h += '<section class="card"><h2>Связь с базой</h2>' + Object.keys(DIAG).map(function(k){ return '<div class="kv"><span>' + esc(k) + '</span><b style="font-size:13px">' + esc(DIAG[k]) + '</b></div>'; }).join('') +
       '<div class="kv"><span>Стартовая сумма в приложении</span><b>' + (S.settings.startBalance === undefined ? 'нет' : money(+S.settings.startBalance)) + '</b></div>' +
-      '<div class="kv"><span>Снимок на телефоне</span><b>' + (function(){ try { var o = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return o ? new Date(o.at).toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'нет'; } catch(e){ return '—'; } })() + '</b></div><div class="kv"><span>Версия</span><b>v11</b></div></section>';
+      '<div class="kv"><span>Снимок на телефоне</span><b>' + (function(){ try { var o = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return o ? new Date(o.at).toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'нет'; } catch(e){ return '—'; } })() + '</b></div><div class="kv"><span>Версия</span><b>v12</b></div></section>';
   }
   return h;
 }
@@ -2048,7 +2048,14 @@ function onData(c, list, meta){
     // стартовая сумма — основа общего баланса. Если база её не отдала (связь, кэш), берём последнюю известную с этого телефона
     try {
       if (S.settings.startBalance !== undefined) localStorage.setItem('traty.sb', String(+S.settings.startBalance || 0));
-      else { var sb = localStorage.getItem('traty.sb'); if (sb !== null){ S.settings.startBalance = +sb; S.sbGuess = true; } }
+      else {
+        var sb = localStorage.getItem('traty.sb');
+        if (sb !== null){
+          S.settings.startBalance = +sb; S.sbGuess = true;
+          // сервер сам подтвердил, что суммы в базе нет, а этот телефон её знает — возвращаем в базу, чтобы у второго тоже стало правильно
+          if (meta && meta.cache === false && !DEMO && store && !S.sbHealed){ S.sbHealed = true; store.setSettings({startBalance:+sb}).then(function(){ toast('Стартовая сумма восстановлена в базе'); }).catch(function(e){ console.error(e); }); }
+        }
+      }
       if (S.settings.startBalance !== undefined && !S.sbGuess) S.sbGuess = false;
     } catch(e){}
   }
