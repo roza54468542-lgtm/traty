@@ -951,7 +951,7 @@ function FirebaseStore(db){
         var i = un.length, tries = 0;
         function sub(){
           var key = ref.path || ref.id;
-          un[i] = ref.onSnapshot(function(x){ tries = 0; DIAG[key] = x.metadata && x.metadata.fromCache ? 'из памяти' : 'ок'; if (ref === setD) DIAG.set = x.exists ? Object.keys(x.data() || {}).length + ' полей, старт ' + ((x.data() || {}).startBalance === undefined ? 'нет' : 'есть') : 'документа нет'; onData(x); }, function(e){
+          un[i] = ref.onSnapshot({includeMetadataChanges:true}, function(x){ tries = 0; DIAG[key] = x.metadata && x.metadata.fromCache ? 'из памяти' : 'ок'; if (ref === setD) DIAG.set = x.exists ? Object.keys(x.data() || {}).length + ' полей, старт ' + ((x.data() || {}).startBalance === undefined ? 'нет' : 'есть') : 'документа нет'; onData(x); }, function(e){
             DIAG[key] = 'ошибка ' + (e && e.code || e); if (S.view === 'settings') render();
             if (tries === 0) dbErr(e);
             if (dead) return;
@@ -961,11 +961,11 @@ function FirebaseStore(db){
         sub();
       }
       ['tx','categories','assets','plans','cards'].forEach(function(c){
-        keep(db.collection(c), function(s){ cb(c, s.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; })); });
+        keep(db.collection(c), function(s){ cb(c, s.docs.map(function(d){ var o = d.data(); o.id = d.id; return o; }), {cache:s.metadata.fromCache, pend:s.metadata.hasPendingWrites}); });
       });
       keep(setD, function(d){
         var o = d.exists ? d.data() : {};
-        cb('settings', o);
+        cb('settings', o, {cache:d.metadata.fromCache, pend:d.metadata.hasPendingWrites});
         if (!d.metadata.fromCache && !o.seeded) seed().catch(dbErr);
         else if (!d.metadata.fromCache && !o.incSeeded) seedInc().catch(dbErr);
       });
@@ -1494,7 +1494,7 @@ function vSettings(){
       '<div class="stack" style="margin-top:12px"><button class="btn danger" data-act="logout">Выйти</button></div></section>';
     h += '<section class="card"><h2>Связь с базой</h2>' + Object.keys(DIAG).map(function(k){ return '<div class="kv"><span>' + esc(k) + '</span><b style="font-size:13px">' + esc(DIAG[k]) + '</b></div>'; }).join('') +
       '<div class="kv"><span>Стартовая сумма в приложении</span><b>' + (S.settings.startBalance === undefined ? 'нет' : money(+S.settings.startBalance)) + '</b></div>' +
-      '<div class="kv"><span>Версия</span><b>v10</b></div></section>';
+      '<div class="kv"><span>Снимок на телефоне</span><b>' + (function(){ try { var o = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return o ? new Date(o.at).toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'нет'; } catch(e){ return '—'; } })() + '</b></div><div class="kv"><span>Версия</span><b>v11</b></div></section>';
   }
   return h;
 }
@@ -1502,6 +1502,12 @@ function vSettings(){
 /* ================= рендер ================= */
 var TITLES = {stats:'Статистика', plans:'Платежи', capital:'Капитал', settings:'Настройки'};
 function render(enter){
+  try { renderInner(enter); } catch(e){ console.error(e); RERR++; if (RERR < 3) toast('Что-то не отрисовалось — обновляю экран', 2500); if (S.view !== 'home' && RERR < 5){ S.view = 'home'; try { renderInner(); } catch(x){} } }
+}
+var RERR = 0;
+window.addEventListener('error', function(e){ console.error(e.error || e.message); });
+window.addEventListener('unhandledrejection', function(e){ console.error(e.reason); if (e.reason && e.reason.code) { try { dbErr(e.reason); } catch(x){} } e.preventDefault && e.preventDefault(); });
+function renderInner(enter){
   if (!S.ready.tx || !S.ready.cats) return;
   var v = $('#view'), html;
   if (S.view === 'stats') html = vStats();
@@ -1994,7 +2000,7 @@ document.addEventListener('click', function(e){
   if (a === 'budget') return editBudget();
   if (a === 'rate') return editRate();
   if (a === 'reset'){ store.reset(); toast('Примеры возвращены'); return; }
-  if (a === 'logout'){ if (window.firebase) firebase.auth().signOut(); return; }
+  if (a === 'logout'){ try { localStorage.removeItem(SNAP_KEY); localStorage.removeItem('traty.sb'); } catch(e){} if (window.firebase) firebase.auth().signOut(); return; }
 });
 $('#fab').addEventListener('click', function(){ openTx(null); });
 
@@ -2012,7 +2018,31 @@ $('#fab').addEventListener('click', function(){ openTx(null); });
 /* ================= запуск ================= */
 var unlisten = null;
 function show(id){ ['splash','login','main'].forEach(function(x){ document.getElementById(x).hidden = x !== id; }); }
-function onData(c, list){
+/* Снимок последних данных с сервера на этом телефоне: приложение открывается сразу с правильными цифрами
+   и не «сбрасывает» баланс, если база отвечает не сразу или отдаёт неполный кэш */
+var RAW = {}, SNAP_KEY = 'traty.snap.v1', snapT = null;
+function snapSave(){ clearTimeout(snapT); snapT = setTimeout(function(){ try { localStorage.setItem(SNAP_KEY, JSON.stringify({raw:RAW, email:S.email, at:Date.now()})); } catch(e){} }, 800); }
+function snapLoad(){
+  if (DEMO) return;
+  try {
+    var o = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null');
+    if (!o || !o.raw || (o.email && S.email && o.email !== S.email)) return;
+    ['settings','categories','assets','plans','cards','tx'].forEach(function(c){ if (o.raw[c]) onData(c, o.raw[c], {snap:true}); });
+  } catch(e){}
+}
+function onData(c, list, meta){
+  meta = meta || {};
+  if (!meta.snap && !DEMO){
+    var old = RAW[c];
+    // кэш телефона без свежих правок, а в нём меньше, чем мы уже знаем с сервера — ждём ответа сервера
+    if (meta.cache && !meta.pend && old){
+      if (c === 'settings' ? (old.startBalance !== undefined && (list || {}).startBalance === undefined) : (list.length < old.length)) return;
+    }
+    var same = old && JSON.stringify(old) === JSON.stringify(list);
+    RAW[c] = list;
+    if (!meta.cache) snapSave();
+    if (same) return;   // поменялись только служебные отметки — экран не перерисовываем
+  } else if (meta.snap) RAW[c] = list;
   if (c === 'settings'){
     S.settings = list || {};
     // стартовая сумма — основа общего баланса. Если база её не отдала (связь, кэш), берём последнюю известную с этого телефона
@@ -2032,7 +2062,7 @@ function onData(c, list){
   else if (c === 'cards') S.cards = list.filter(function(k){ return k && typeof k === 'object'; }).sort(function(a, b){ return (a.ts || 0) - (b.ts || 0); });
   queueRender();
 }
-function startData(){ S.ready = {tx:false, cats:false}; unlisten = store.listen(onData); }
+function startData(){ S.ready = {tx:false, cats:false}; RAW = {}; snapLoad(); unlisten = store.listen(onData); }
 function personByEmail(em){
   em = (em || '').toLowerCase();
   if (em && em === PEOPLE.a.email) return 'a';
