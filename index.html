@@ -2047,6 +2047,14 @@ function onData(c, list, meta){
     S.settings = list || {};
     // стартовая сумма — основа общего баланса. Если база её не отдала (связь, кэш), берём последнюю известную с этого телефона
     try {
+      // телефон помнит последние настройки; если сервер подтвердил, что в базе каких-то полей нет — возвращаем их (у второго телефона тоже станет правильно)
+      var KEEP = ['startBalance','budget','usdtRate'], loc = {}; try { loc = JSON.parse(localStorage.getItem('traty.set') || '{}') || {}; } catch(e){}
+      if (meta && meta.cache === false && !DEMO && store && !S.setHealed){
+        var miss = {}; KEEP.forEach(function(k){ if (S.settings[k] === undefined && loc[k] !== undefined) miss[k] = loc[k]; });
+        if (Object.keys(miss).length){ S.setHealed = true; store.setSettings(miss).then(function(){ toast('Настройки восстановлены в базе'); }).catch(function(e){ console.error(e); }); KEEP.forEach(function(k){ if (k in miss) S.settings[k] = miss[k]; }); }
+      }
+      KEEP.forEach(function(k){ if (S.settings[k] !== undefined) loc[k] = S.settings[k]; else if (loc[k] !== undefined) S.settings[k] = loc[k]; });
+      localStorage.setItem('traty.set', JSON.stringify(loc));
       if (S.settings.startBalance !== undefined) localStorage.setItem('traty.sb', String(+S.settings.startBalance || 0));
       else {
         var sb = localStorage.getItem('traty.sb');
