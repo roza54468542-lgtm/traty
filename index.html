@@ -1110,7 +1110,8 @@ W.balance = function(){
   var m = curMonth(), mt = txOfMonth(m);
   var exp = mt.filter(function(t){ return t.type === 'expense'; }), spent = sum(exp), got = sum(mt.filter(function(t){ return t.type === 'income'; }));
   var per = {a:0,n:0,s:0}; exp.forEach(function(t){ per[t.who] = (per[t.who] || 0) + t.amount; });
-  return '<section class="hero"><div><div class="lbl">Общий баланс</div><div class="big" data-num="h-bal" data-v="' + balance() + '"></div></div>' +
+  var noStart = S.settings.startBalance === undefined && !DEMO;
+  return '<section class="hero"><div><div class="lbl">Общий баланс</div>' + (noStart ? '<div class="big" style="font-size:22px;line-height:1.3">Загружаю…</div><button class="btn ghost sm" data-go="settings" style="margin-top:6px">База не отдала стартовую сумму — подробнее</button>' : '<div class="big" data-num="h-bal" data-v="' + balance() + '"></div>') + '</div>' +
     '<div class="split" aria-hidden="true">' + WHO.map(function(k){ return '<i data-ak="h-sp-' + k + '" data-kind="w" data-a="' + (spent ? per[k] / spent * 100 : 0).toFixed(2) + '" style="background:var(--p' + k + ')"></i>'; }).join('') + '</div>' +
     '<div class="row"><div><small>Траты за ' + esc(monthName(m)) + '</small><b data-num="h-spent" data-v="' + spent + '"></b></div><div><small>Пополнения</small><b data-num="h-got" data-pre="+" data-v="' + got + '"></b></div></div></section>';
 };
@@ -1493,7 +1494,7 @@ function vSettings(){
       '<div class="stack" style="margin-top:12px"><button class="btn danger" data-act="logout">Выйти</button></div></section>';
     h += '<section class="card"><h2>Связь с базой</h2>' + Object.keys(DIAG).map(function(k){ return '<div class="kv"><span>' + esc(k) + '</span><b style="font-size:13px">' + esc(DIAG[k]) + '</b></div>'; }).join('') +
       '<div class="kv"><span>Стартовая сумма в приложении</span><b>' + (S.settings.startBalance === undefined ? 'нет' : money(+S.settings.startBalance)) + '</b></div>' +
-      '<div class="kv"><span>Версия</span><b>v9</b></div></section>';
+      '<div class="kv"><span>Версия</span><b>v10</b></div></section>';
   }
   return h;
 }
@@ -2012,7 +2013,15 @@ $('#fab').addEventListener('click', function(){ openTx(null); });
 var unlisten = null;
 function show(id){ ['splash','login','main'].forEach(function(x){ document.getElementById(x).hidden = x !== id; }); }
 function onData(c, list){
-  if (c === 'settings') S.settings = list || {};
+  if (c === 'settings'){
+    S.settings = list || {};
+    // стартовая сумма — основа общего баланса. Если база её не отдала (связь, кэш), берём последнюю известную с этого телефона
+    try {
+      if (S.settings.startBalance !== undefined) localStorage.setItem('traty.sb', String(+S.settings.startBalance || 0));
+      else { var sb = localStorage.getItem('traty.sb'); if (sb !== null){ S.settings.startBalance = +sb; S.sbGuess = true; } }
+      if (S.settings.startBalance !== undefined && !S.sbGuess) S.sbGuess = false;
+    } catch(e){}
+  }
   else if (c === 'tx'){ S.tx = list.filter(function(t){ return t && typeof t.amount === 'number' && t.date; }); S.ready.tx = true; }
   else if (c === 'categories'){
     var srt = list.slice().sort(function(a, b){ return (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)); });
