@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Наши траты</title>
+<title>Финансы</title>
 <meta name="theme-color" id="metaTheme" content="#EEF1F5">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Траты">
+<meta name="apple-mobile-web-app-title" content="Финансы">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -433,7 +433,7 @@ input{font:inherit;color:inherit}
 <div id="login" class="center" hidden>
   <form class="login" id="loginForm" novalidate>
     <div class="mark"><i style="height:26px;background:var(--pa)"></i><i style="height:44px;background:var(--pn)"></i><i style="height:34px;background:var(--ps)"></i></div>
-    <h1>Наши траты</h1>
+    <h1>Финансы</h1>
     <p>Войди под своей почтой. Данные общие для вас двоих.</p>
     <label class="field"><input id="lEmail" type="email" autocomplete="username" placeholder="Почта" required></label>
     <label class="field"><input id="lPass" type="password" autocomplete="current-password" placeholder="Пароль" required></label>
@@ -458,7 +458,7 @@ input{font:inherit;color:inherit}
 
   <nav class="nav" aria-label="Разделы">
     <div class="in">
-      <div class="brand desk"><span class="bm"><i style="height:11px;background:var(--pa)"></i><i style="height:22px;background:var(--pn)"></i><i style="height:16px;background:var(--ps)"></i></span>Наши траты</div>
+      <div class="brand desk"><span class="bm"><i style="height:11px;background:var(--pa)"></i><i style="height:22px;background:var(--pn)"></i><i style="height:16px;background:var(--ps)"></i></span>Финансы</div>
       <button class="tab" data-tab="home" aria-current="page">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>Главная</button>
       <button class="tab" data-tab="stats">
@@ -1275,6 +1275,7 @@ function vOverview(){
   var cats = Object.keys(byCat).map(function(k){ return byCat[k]; }).sort(function(a, b){ return b.sum - a.sum; });
   function cInfo(id){ var c = catOf(id); return c ? {name:c.name, color:okColor(c.color)} : {name:'Без категории', color:'var(--nocat)'}; }
 
+  var esel = S.expCat && byCat[S.expCat] ? S.expCat : null;
   var h = mSwitch() + seg('st-who', 'data-sw', whoOpts(), w);
   var off = 0, ring = '';
   cats.forEach(function(c){
@@ -1290,10 +1291,21 @@ function vOverview(){
   } else h += '<div class="delta"><span>' + (exp.length ? exp.length + ' ' + plural(exp.length, 'трата', 'траты', 'трат') : 'В этом месяце трат нет') + '</span></div>';
   h += cats.length ? cats.map(function(c){
     var ci = cInfo(c.id), p = total ? c.sum / total * 100 : 0;
-    return '<div class="lg"><span class="dot" style="background:' + ci.color + '"></span><div class="mid"><div class="lt"><span>' + esc(ci.name) + ' <span class="cnt">· ' + c.n + '</span></span><b>' + money(c.sum, true) + '</b></div>' +
-      '<div class="track"><span class="fill" data-ak="st-l-' + esc(c.id) + '" data-kind="w" data-a="' + (c.sum / cats[0].sum * 100).toFixed(2) + '" style="background:' + ci.color + '"></span></div></div><span class="pct">' + (p < 1 && p > 0 ? '<1' : Math.round(p)) + '%</span></div>';
-  }).join('') : '<div class="empty">Добавь трату, и здесь появится разбивка по категориям.</div>';
+    return '<button class="lg" data-ec="' + esc(c.id) + '" style="width:100%;text-align:left' + (esel && esel !== c.id ? ';opacity:.45' : '') + '"><span class="dot" style="background:' + ci.color + '"></span><div class="mid"><div class="lt"><span>' + esc(ci.name) + ' <span class="cnt">· ' + c.n + '</span></span><b>' + money(c.sum, true) + '</b></div>' +
+      '<div class="track"><span class="fill" data-ak="st-l-' + esc(c.id) + '" data-kind="w" data-a="' + (c.sum / cats[0].sum * 100).toFixed(2) + '" style="background:' + ci.color + '"></span></div></div><span class="pct">' + (p < 1 && p > 0 ? '<1' : Math.round(p)) + '%</span></button>';
+  }).join('') + '<p class="note">' + (esel ? 'Нажми на категорию ещё раз, чтобы закрыть историю.' : 'Нажми на категорию — покажу историю трат по ней.') + '</p>' : '<div class="empty">Добавь трату, и здесь появится разбивка по категориям.</div>';
   h += '</section>';
+  // история по выбранной категории: траты месяца + как менялось за полгода
+  if (esel){
+    var eci = cInfo(esel), erows = exp.filter(function(t){ return (catOf(t.cat) ? t.cat : '_none') === esel; }).sort(function(a, b){ return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.ts || 0) - (a.ts || 0); });
+    var ems = []; for (var ei = 5; ei >= 0; ei--){ var mm = shiftMonth(m, -ei); ems.push({m:mm, t:sum(txOfMonth(mm).filter(function(t){ return f(t) && (catOf(t.cat) ? t.cat : '_none') === esel; }))}); }
+    var emx = 1; ems.forEach(function(r){ if (r.t > emx) emx = r.t; });
+    h += '<section class="card" id="catHist"><h2><span><span class="dot" style="background:' + eci.color + '"></span>' + esc(eci.name) + '</span> <span class="cnt" style="text-transform:none;letter-spacing:0">' + money(sum(erows), true) + ' · ' + erows.length + ' ' + plural(erows.length, 'трата', 'траты', 'трат') + '</span></h2>' +
+      '<div class="days" style="gap:10px" aria-hidden="true">' + ems.map(function(r, j){ return '<div class="day' + (r.m === m ? ' today' : '') + '">' + (r.t ? '<i data-ak="ec-m-' + j + '" data-kind="h" data-a="' + (r.t / emx * 100).toFixed(2) + '" style="background:' + eci.color + '"></i>' : '<i class="z"></i>') + '</div>'; }).join('') + '</div>' +
+      '<div class="dl" style="gap:10px" aria-hidden="true">' + ems.map(function(r){ return '<span>' + esc(monthName(r.m).slice(0, 3)) + '</span>'; }).join('') + '</div>' +
+      '<div class="dl" style="gap:10px;margin:4px 0 10px;color:var(--ink);font-weight:600" aria-hidden="true">' + ems.map(function(r){ return '<span>' + (r.t ? shortK(r.t) : '—') + '</span>'; }).join('') + '</div>' +
+      (erows.length ? '<div>' + erows.slice(0, 60).map(txRow).join('') + '</div>' + (erows.length > 60 ? '<p class="note">Показаны последние 60.</p>' : '') : '<div class="empty">В этом месяце трат в этой категории нет.</div>') + '</section>';
+  }
 
   if (w === 'all'){
     var per = {a:0,n:0,s:0}; exp.forEach(function(t){ per[t.who] = (per[t.who] || 0) + t.amount; });
@@ -1494,7 +1506,7 @@ function vSettings(){
       '<div class="stack" style="margin-top:12px"><button class="btn danger" data-act="logout">Выйти</button></div></section>';
     h += '<section class="card"><h2>Связь с базой</h2>' + Object.keys(DIAG).map(function(k){ return '<div class="kv"><span>' + esc(k) + '</span><b style="font-size:13px">' + esc(DIAG[k]) + '</b></div>'; }).join('') +
       '<div class="kv"><span>Стартовая сумма в приложении</span><b>' + (S.settings.startBalance === undefined ? 'нет' : money(+S.settings.startBalance)) + '</b></div>' +
-      '<div class="kv"><span>Снимок на телефоне</span><b>' + (function(){ try { var o = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return o ? new Date(o.at).toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'нет'; } catch(e){ return '—'; } })() + '</b></div><div class="kv"><span>Версия</span><b>v12</b></div></section>';
+      '<div class="kv"><span>Снимок на телефоне</span><b>' + (function(){ try { var o = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return o ? new Date(o.at).toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'нет'; } catch(e){ return '—'; } })() + '</b></div><div class="kv"><span>Версия</span><b>v13</b></div></section>';
   }
   return h;
 }
@@ -1957,7 +1969,7 @@ $('#wSave').addEventListener('click', function(){
 
 /* ================= клики по экранам ================= */
 document.addEventListener('click', function(e){
-  var t = e.target.closest('[data-tab],[data-ic],[data-tx],[data-go],[data-m],[data-sm],[data-sw],[data-hw],[data-ht],[data-cat],[data-act],[data-plan],[data-pay],[data-asset],[data-th],[data-wup],[data-wdn],[data-wsw],[data-card],[data-warm],[data-cm]');
+  var t = e.target.closest('[data-tab],[data-ic],[data-ec],[data-tx],[data-go],[data-m],[data-sm],[data-sw],[data-hw],[data-ht],[data-cat],[data-act],[data-plan],[data-pay],[data-asset],[data-th],[data-wup],[data-wdn],[data-wsw],[data-card],[data-warm],[data-cm]');
   if (!t || t.closest('.sheet')) return;
   if (t.hasAttribute('data-tab')) return go(t.getAttribute('data-tab'));
   if (t.hasAttribute('data-card')){ var kc = byId(S.cards, t.getAttribute('data-card')); if (kc) openCard(kc); return; }
@@ -1977,6 +1989,7 @@ document.addEventListener('click', function(e){
   }
   if (t.hasAttribute('data-m')){ if (t.disabled) return; S.month = shiftMonth(S.month, +t.getAttribute('data-m')); return render(); }
   if (t.hasAttribute('data-sm')){ S.statsMode = t.getAttribute('data-sm'); return render(); }
+  if (t.hasAttribute('data-ec')){ var ec = t.getAttribute('data-ec'); S.expCat = S.expCat === ec ? null : ec; render(); if (S.expCat) setTimeout(function(){ var el = document.getElementById('catHist'); if (el) el.scrollIntoView({behavior:'smooth', block:'start'}); }, 60); return; }
   if (t.hasAttribute('data-ic')){ var ic = t.getAttribute('data-ic'); S.incCat = S.incCat === ic ? null : ic; return render(); }
   if (t.hasAttribute('data-sw')){ S.statsWho = t.getAttribute('data-sw'); return render(); }
   if (t.hasAttribute('data-hw')){ S.histWho = t.getAttribute('data-hw'); return render(); }
