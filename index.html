@@ -980,7 +980,7 @@ function FirebaseStore(db){
 var DIAG = {};
 function dbErr(e){
   var c = e && e.code;
-  if (c === 'permission-denied') toast('Нет доступа к базе. Проверь, что твоя почта есть в правилах Firestore.', 4500);
+  if (c === 'permission-denied'){ var em = ''; try { em = (firebase.auth().currentUser || {}).email || 'не вошёл'; } catch(x){} DIAG['отказ'] = em + ' · ' + new Date().toLocaleTimeString('ru-RU'); toast('Нет доступа к базе. Вошёл как: ' + em + '. Нужна почта roza54468542@gmail.com или Насти — выйди и войди заново.', 7000); }
   else toast('Не удалось сохранить. Проверь интернет и попробуй ещё раз.', 3500);
   console.error(e);
 }
@@ -1504,9 +1504,10 @@ function vSettings(){
     h += '<section class="card"><h2>Аккаунт</h2><div class="kv"><span>Вход</span><b style="overflow:hidden;text-overflow:ellipsis;min-width:0">' + esc(S.email) + '</b></div>' +
       '<div class="kv"><span>По умолчанию траты от</span><b>' + esc(PEOPLE[S.me].name) + '</b></div>' +
       '<div class="stack" style="margin-top:12px"><button class="btn danger" data-act="logout">Выйти</button></div></section>';
-    h += '<section class="card"><h2>Связь с базой</h2>' + Object.keys(DIAG).map(function(k){ return '<div class="kv"><span>' + esc(k) + '</span><b style="font-size:13px">' + esc(DIAG[k]) + '</b></div>'; }).join('') +
+    var meEm = ''; try { meEm = (firebase.auth().currentUser || {}).email || 'не вошёл'; } catch(x){ meEm = '—'; }
+    h += '<section class="card"><h2>Связь с базой</h2><div class="kv"><span>Вошёл как</span><b style="font-size:13px">' + esc(meEm) + '</b></div>' + Object.keys(DIAG).map(function(k){ return '<div class="kv"><span>' + esc(k) + '</span><b style="font-size:13px">' + esc(DIAG[k]) + '</b></div>'; }).join('') +
       '<div class="kv"><span>Стартовая сумма в приложении</span><b>' + (S.settings.startBalance === undefined ? 'нет' : money(+S.settings.startBalance)) + '</b></div>' +
-      '<div class="kv"><span>Снимок на телефоне</span><b>' + (function(){ try { var o = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return o ? new Date(o.at).toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'нет'; } catch(e){ return '—'; } })() + '</b></div><div class="kv"><span>Версия</span><b>v14</b></div></section>';
+      '<div class="kv"><span>Снимок на телефоне</span><b>' + (function(){ try { var o = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return o ? new Date(o.at).toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'нет'; } catch(e){ return '—'; } })() + '</b></div><div class="kv"><span>Версия</span><b>v15</b></div></section>';
   }
   return h;
 }
