@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ru" data-t="tomat">
+<head>
+<meta charset="utf-8">
+<title>Еда</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#FFF7EE">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Еда">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap">
+<style>
+:root{--bg:#FFF7EE;--card:#fff;--ink:#2A1510;--mut:#7D665C;--acc:#D93A25;--on:#fff;--soft:#FFE6DA;--line:#F0DFD2;--p:#D93A25;--f:#E59A12;--c:#3E8E5A;--w:#2F86C9}
+[data-t=matcha]{--bg:#F1F5E6;--card:#fff;--ink:#1C2A17;--mut:#5F6E55;--acc:#3F7A34;--soft:#DDEACB;--line:#DCE5CD;--p:#3F7A34;--f:#D08A17;--c:#B4573A;--w:#2F86C9}
+[data-t=berry]{--bg:#FBF0F5;--card:#fff;--ink:#33101F;--mut:#7C5A69;--acc:#B0195A;--soft:#F8D7E5;--line:#F0DBE5;--p:#B0195A;--f:#DB8B1B;--c:#5B7F3A;--w:#3B7DC4}
+[data-t=graph]{--bg:#fff;--card:#F4F4F2;--ink:#161616;--mut:#666;--acc:#161616;--soft:#E8E8E5;--line:#E2E2DE;--p:#161616;--f:#D9930D;--c:#8C8C86;--w:#3B7DC4}
+[data-t=night]{--bg:#151211;--card:#221D1B;--ink:#F7EEE8;--mut:#B3A299;--acc:#FF7A4D;--on:#2A0E04;--soft:#3A2820;--line:#352D29;--p:#FF7A4D;--f:#F2BC4B;--c:#7CC58F;--w:#6DB6EE}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Onest,system-ui,sans-serif;overflow-x:clip;overscroll-behavior-y:none}
+button,input,select{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer;min-height:44px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+h1{font-size:26px;line-height:1.1;margin:0;font-weight:800;letter-spacing:-.02em}
+h2{font-size:18px;line-height:1.2;margin:0 0 10px;font-weight:700}
+p{margin:0}.mut{color:var(--mut)}.sm{font-size:14px}.num{font-variant-numeric:tabular-nums}
+main{max-width:560px;margin:auto;padding:calc(12px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:8px;margin-bottom:14px}header h1{flex:1}header .seg button{flex:none;padding:0 12px}
+.card{background:var(--card);border-radius:22px;padding:16px;margin-bottom:12px}
+.btn{line-height:1.2;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;padding:10px 16px;border-radius:16px;background:var(--acc);color:var(--on);font-weight:700}
+.btn.s{background:var(--soft);color:var(--ink)}.btn:disabled{opacity:.55}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.row>.fx{flex:none}
+.seg{display:flex;background:var(--soft);border-radius:14px;padding:3px}.seg button{flex:1;border-radius:11px;min-height:40px;font-weight:600;padding:0 10px;white-space:nowrap}.seg .on{background:var(--card);box-shadow:0 1px 3px #0002}
+[data-t=graph] .seg .on{background:#fff}[data-t=night] .seg .on{background:var(--acc);color:var(--on)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{background:var(--soft);border-radius:12px;padding:8px 14px;font-weight:600;font-size:15px}.chips .on{background:var(--acc);color:var(--on)}
+.ico{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none}.ico svg,nav svg,.btn svg{flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+input,select{width:100%;min-height:46px;border:1.5px solid var(--line);border-radius:13px;background:var(--bg);padding:8px 12px;font-size:16px}
+label{display:block;font-size:14px;color:var(--mut)}label input,label select{margin-top:4px;color:var(--ink)}
+nav{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);display:flex;padding:4px 6px calc(4px + env(safe-area-inset-bottom));z-index:5}
+nav button{flex:1;max-width:140px;margin:auto;display:grid;justify-items:center;gap:1px;font-size:13px;color:var(--mut);font-weight:600;padding:5px 0}nav .on{color:var(--acc)}
+.hero{display:flex;gap:16px;align-items:center}.ring{width:148px;flex:none;position:relative}.ring svg{display:block;width:100%}.ring div{position:absolute;inset:0;display:grid;place-content:center;text-align:center;line-height:1.15}.ring b{font-size:32px;font-weight:800;letter-spacing:-.03em}
+.mac{flex:1;display:grid;gap:9px}.bar{height:8px;border-radius:9px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;border-radius:9px}.lab{display:flex;justify-content:space-between;gap:6px;font-size:14px;margin-bottom:2px}.lab b{white-space:nowrap}
+.shot{min-height:76px;border-radius:24px;font-size:19px}.shot svg{width:30px;height:30px}
+.meal{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:10px 0;border-top:1px solid var(--line)}.meal:first-of-type{border-top:0}
+.th{width:58px;height:58px;border-radius:15px;object-fit:cover;background:var(--soft);display:grid;place-items:center;font-size:28px;flex:none}
+.grow{flex:1}.name{font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.sheet{position:fixed;inset:0;background:#0007;z-index:10;display:flex;align-items:flex-end;justify-content:center}
+.sheet>div{background:var(--bg);width:100%;max-width:560px;max-height:calc(94dvh - env(safe-area-inset-top));overflow:auto;border-radius:26px 26px 0 0;padding:14px 16px calc(20px + env(safe-area-inset-bottom));overscroll-behavior:contain}
+.sh{display:flex;align-items:center;gap:8px;margin-bottom:12px}.sh h2{flex:1;margin:0;font-size:21px}
+.pic{width:100%;max-height:260px;object-fit:cover;border-radius:20px;display:block;margin-bottom:12px;background:var(--soft)}
+.tot{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:6px;text-align:center}.tot b{display:block;font-size:21px;line-height:1.2}.tot span{font-size:13px;color:var(--mut)}.tot div:first-child b{color:var(--acc);font-size:27px}
+.it{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:6px}.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.g4 label,.it label{font-size:13px}.g4 input{padding:8px 6px;text-align:center}
+.st{display:grid;gap:12px}.wait{display:grid;justify-items:center;gap:12px;padding:18px 0;text-align:center}.spin{width:38px;height:38px;border-radius:50%;border:4px solid var(--soft);border-top-color:var(--acc);animation:r 1s linear infinite}@keyframes r{to{transform:rotate(1turn)}}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:20;max-width:520px;margin:auto;background:var(--ink);color:var(--bg);border-radius:16px;padding:12px 16px;display:flex;gap:12px;align-items:center;font-weight:500}#toast.up{bottom:auto;top:calc(12px + env(safe-area-inset-top))}#toast span{flex:1}#toast button{font-weight:800;text-decoration:underline}
+#login,#splash{min-height:100dvh;display:grid;place-content:center;gap:12px;padding:24px;max-width:420px;margin:auto}#login img,#splash img{width:96px;border-radius:24px;justify-self:center}#login{grid-template-columns:minmax(0,1fr)}
+svg text{font:600 12px Onest,system-ui,sans-serif;fill:var(--mut)}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin-top:8px}.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.sw{width:100%;display:flex;align-items:center;gap:10px;text-align:left;padding:8px 0;border-top:1px solid var(--line)}.sw:first-of-type{border-top:0}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:350px){.btn.s{padding:10px 8px;gap:5px}.lab{font-size:13px}.ring{width:120px}.ring b{font-size:26px}}
+</style>
+</head>
+<body>
+<div id="splash"><img src="icon-192.png" alt=""><p id="splashTxt" class="mut" style="text-align:center">Загружаю…</p></div>
+<form id="login" hidden>
+  <img src="icon-192.png" alt=""><h1 style="text-align:center">Еда</h1>
+  <p class="mut" style="text-align:center">Почта и пароль те же, что в «Финансах»</p>
+  <label>Почта<input id="lEmail" type="email" autocomplete="username" autocapitalize="off"></label>
+  <label>Пароль<input id="lPass" type="password" autocomplete="current-password"></label>
+  <p id="lErr" class="sm" style="color:var(--acc)" role="alert"></p>
+  <button class="btn" id="lBtn">Войти</button>
+  <button class="btn s" id="lReset" type="button">Забыл пароль</button>
+</form>
+<div id="app" hidden><main id="main"></main><nav id="nav"></nav></div>
+<div id="sheet"></div>
+<div id="toast" role="status" hidden></div>
+<input id="fCam" type="file" accept="image/*" capture="environment" hidden>
+<input id="fGal" type="file" accept="image/*" hidden>
+<input id="fKg" type="file" accept="image/*" hidden>
+<script src="config.js"></script>
+<script src="foods.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
