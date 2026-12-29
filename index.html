@@ -1540,6 +1540,9 @@ function vSettings(){
     h += '<section class="card"><h2>Демо-режим</h2><p class="note" style="margin-top:0">Сейчас данные с примерами и хранятся только на этом устройстве. Когда подключишь базу Firebase в файле config.js, приложение станет общим для двоих.</p>' +
       '<div class="stack" style="margin-top:12px"><button class="btn ghost sm" data-act="reset">Вернуть примеры</button></div></section>';
   } else {
+    h += '<section class="card"><h2>📱 Траты из уведомлений</h2>' + (window.AndroidFin
+      ? '<p class="note" style="margin-top:0">Покупки по картам и Google Pay с этого телефона записываются сами — от имени ' + esc(PEOPLE[S.me].name) + ', категория по магазину.</p><div class="stack" style="margin-top:10px"><button class="btn" data-act="finsetup">Настроить уведомления банков</button></div>'
+      : '<p class="note" style="margin-top:0">Приложение «Финансы» для Android само записывает покупки из уведомлений банков и Google Pay — у тебя и у Насти.</p><div class="stack" style="margin-top:10px"><a class="btn" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:#fff" href="https://github.com/roza54468542-lgtm/limity/releases/download/finansy-apk/finansy.apk" target="_blank" rel="noopener">⬇️ Скачать приложение (APK)</a></div>') + '</section>';
     h += '<section class="card"><h2>Аккаунт</h2><div class="kv"><span>Вход</span><b style="overflow:hidden;text-overflow:ellipsis;min-width:0">' + esc(S.email) + '</b></div>' +
       '<div class="kv"><span>По умолчанию траты от</span><b>' + esc(PEOPLE[S.me].name) + '</b></div>' +
       '<div class="stack" style="margin-top:12px"><button class="btn danger" data-act="logout">Выйти</button></div></section>';
@@ -2060,7 +2063,8 @@ document.addEventListener('click', function(e){
   if (a === 'budget') return editBudget();
   if (a === 'rate') return editRate();
   if (a === 'reset'){ store.reset(); toast('Примеры возвращены'); return; }
-  if (a === 'logout'){ try { localStorage.removeItem(SNAP_KEY); localStorage.removeItem('traty.sb'); } catch(e){} if (window.firebase) firebase.auth().signOut(); return; }
+  if (a === 'finsetup'){ if (window.AndroidFin) AndroidFin.openSetup(); return; }
+  if (a === 'logout'){ try { localStorage.removeItem(SNAP_KEY); localStorage.removeItem('traty.sb'); } catch(e){} try { if (window.AndroidFin) AndroidFin.setAuth(JSON.stringify({refresh:''})); } catch(x){} if (window.firebase) firebase.auth().signOut(); return; }
 });
 $('#fab').addEventListener('click', function(){ openTx(null); });
 
@@ -2132,6 +2136,7 @@ function onData(c, list, meta){
   else if (c === 'categories'){
     var srt = list.slice().sort(function(a, b){ return (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)); });
     S.cats = srt.filter(function(x){ return x.kind !== 'inc'; }); S.icats = srt.filter(function(x){ return x.kind === 'inc'; }); S.ready.cats = true;
+    finSync();
   }
   else if (c === 'assets') S.assets = list.filter(function(a){ return a && typeof a.amount === 'number'; }).sort(function(a, b){ return (a.ts || 0) - (b.ts || 0); });
   else if (c === 'plans') S.plans = list.filter(function(p){ return p && typeof p.amount === 'number' && /^\d{4}-\d{2}$/.test(p.start || ''); });
@@ -2139,6 +2144,28 @@ function onData(c, list, meta){
   queueRender();
 }
 function startData(){ S.ready = {tx:false, cats:false}; RAW = {}; S.setSrv = false; S.startAt = Date.now(); setTimeout(function(){ if (!S.setSrv) queueRender(); }, 10500); snapLoad(); unlisten = store.listen(onData); }
+/* APK «Финансы»: передаём телефону вход и категории — он сам пишет траты из уведомлений банков, даже когда приложение закрыто */
+function finSync(){
+  if (!window.AndroidFin || DEMO || !window.firebase) return;
+  try {
+    var u = firebase.auth().currentUser; if (!u || !u.refreshToken) return;
+    AndroidFin.setAuth(JSON.stringify({refresh:u.refreshToken, apiKey:CFG.firebase.apiKey, project:CFG.firebase.projectId, email:u.email || '', me:S.me === 's' ? 'a' : S.me, name:(PEOPLE[S.me] || {}).name || ''}));
+    AndroidFin.setCats(JSON.stringify((S.cats || []).map(function(c){ return {id:c.id, name:c.name}; })));
+  } catch(e){}
+}
+if (window.AndroidFin){
+  document.documentElement.classList.add('apk');
+  (function(){ var m = document.querySelector('meta[name=viewport]'); if (m) m.setAttribute('content', 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover'); })();
+  // «Назад» на Android: закрыть окно → на главную → свернуть
+  window.__apkBack = function(){
+    var sh = document.querySelector('.sheet.on'); if (sh){ closeSheet(); return true; }
+    if (S.view && S.view !== 'home'){ go('home'); return true; }
+    return false;
+  };
+  // цвет полосы сверху — как у темы приложения
+  (function(){ var mt = document.getElementById('metaTheme'); function upd(){ try { AndroidFin.setBar(mt.getAttribute('content')); } catch(e){} } if (mt){ upd(); new MutationObserver(upd).observe(mt, {attributes:true}); } })();
+  var css = document.createElement('style'); css.textContent = 'html.apk,html.apk body{-webkit-tap-highlight-color:transparent;overscroll-behavior:none}html.apk button,html.apk .tab,html.apk label{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}'; document.head.appendChild(css);
+}
 function personByEmail(em){
   em = (em || '').toLowerCase();
   if (em && em === PEOPLE.a.email) return 'a';
