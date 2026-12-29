@@ -1013,6 +1013,7 @@ function FirebaseStore(db){
     put: function(c, id, o){ return db.collection(c).doc(id).set(clean(o)); },
     patch: function(c, id, p){ return db.collection(c).doc(id).update(clean(p)); },
     del: function(c, id){ return db.collection(c).doc(id).delete(); },
+    confirmTx: function(keepId, p, dropId){ var b = db.batch(), t = db.collection('tx'); b.update(t.doc(keepId), p); b.delete(t.doc(dropId)); return b.commit(); },
     setSettings: function(p){ return setD.set(p, {merge:true}); }
   };
 }
@@ -1577,7 +1578,7 @@ function vSettings(){
     var meEm = ''; try { meEm = (firebase.auth().currentUser || {}).email || 'не вошёл'; } catch(x){ meEm = '—'; }
     h += '<section class="card"><h2>Связь с базой</h2><div class="kv"><span>Вошёл как</span><b style="font-size:13px">' + esc(meEm) + '</b></div>' + Object.keys(DIAG).map(function(k){ return '<div class="kv"><span>' + esc(k) + '</span><b style="font-size:13px">' + esc(DIAG[k]) + '</b></div>'; }).join('') +
       '<div class="kv"><span>Стартовая сумма в приложении</span><b>' + (S.settings.startBalance === undefined ? 'нет' : money(+S.settings.startBalance)) + '</b></div>' +
-      '<div class="kv"><span>Снимок на телефоне</span><b>' + (function(){ try { var o = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return o ? new Date(o.at).toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'нет'; } catch(e){ return '—'; } })() + '</b></div><div class="kv"><span>Версия</span><b>v16</b></div></section>';
+      '<div class="kv"><span>Снимок на телефоне</span><b>' + (function(){ try { var o = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return o ? new Date(o.at).toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'нет'; } catch(e){ return '—'; } })() + '</b></div><div class="kv"><span>Версия</span><b>v17</b></div></section>';
   }
   return h;
 }
@@ -2125,6 +2126,32 @@ function snapLoad(){
     ['settings','categories','assets','plans','cards','tx'].forEach(function(c){ if (o.raw[c]) onData(c, o.raw[c], {snap:true}); });
   } catch(e){}
 }
+/* Одна покупка — два сигнала: Apple Pay с iPhone и пуш банка на Android (карта одна, телефоны разные).
+   Оставляем запись с iPhone — она знает, кто платил, — и отмечаем, что банк подтвердил; запись из пуша убираем.
+   Пара: та же сумма, не дальше 5 минут. Одна запись подтверждается один раз; Google Pay на Android — это уже другая оплата. */
+function findPairs(tx){
+  var DAY = 86400000, now = Date.now(), out = [], used = {};
+  var auto = tx.filter(function(t){ return t.src === 'notif' && t.type === 'expense' && t.ts && now - t.ts < 14 * DAY; });
+  var ip = auto.filter(function(t){ return /^ip-/.test(t.id) && !t.bank; }).sort(function(a, b){ return a.ts - b.ts || (a.id < b.id ? -1 : 1); });
+  var push = auto.filter(function(t){ return !/^ip-/.test(t.id) && !/google|gpay|wallet|кошел|гаман/i.test(t.app || ''); });
+  ip.forEach(function(t){
+    var best = null;
+    push.forEach(function(n){
+      if (used[n.id] || n.amount !== t.amount) return;
+      var d = Math.abs(n.ts - t.ts); if (d > 5 * 60000) return;
+      if (!best || d < best.d || (d === best.d && n.id < best.n.id)) best = {n:n, d:d};
+    });
+    if (best){ used[best.n.id] = 1; out.push([t, best.n]); }
+  });
+  return out;
+}
+var joining = {};
+function joinPairs(){
+  findPairs(S.tx).forEach(function(p){
+    if (joining[p[0].id]) return; joining[p[0].id] = 1;
+    store.confirmTx(p[0].id, {bank:p[1].app || 'банк'}, p[1].id).catch(function(e){ delete joining[p[0].id]; console.error(e); });
+  });
+}
 function onData(c, list, meta){
   meta = meta || {};
   if (!meta.snap && !DEMO){
@@ -2163,7 +2190,7 @@ function onData(c, list, meta){
       if (S.settings.startBalance !== undefined && !S.sbGuess) S.sbGuess = false;
     } catch(e){}
   }
-  else if (c === 'tx'){ S.tx = list.filter(function(t){ return t && typeof t.amount === 'number' && t.date; }); S.ready.tx = true; }
+  else if (c === 'tx'){ S.tx = list.filter(function(t){ return t && typeof t.amount === 'number' && t.date; }); S.ready.tx = true; if (!DEMO && meta.cache === false && !meta.pend) joinPairs(); }
   else if (c === 'categories'){
     var srt = list.slice().sort(function(a, b){ return (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)); });
     S.cats = srt.filter(function(x){ return x.kind !== 'inc'; }); S.icats = srt.filter(function(x){ return x.kind === 'inc'; }); S.ready.cats = true;
