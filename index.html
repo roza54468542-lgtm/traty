@@ -1570,7 +1570,7 @@ function vSettings(){
   } else {
     if (IOS && !window.AndroidFin) h += vIphone(); else
     h += '<section class="card"><h2>📱 Траты из уведомлений</h2>' + (window.AndroidFin
-      ? '<p class="note" style="margin-top:0">Покупки по картам и Google Pay с этого телефона записываются сами — от имени ' + esc(PEOPLE[S.me].name) + ', категория по магазину.</p><div class="stack" style="margin-top:10px"><button class="btn" data-act="finsetup">Настроить уведомления банков</button></div>'
+      ? '<p class="note" style="margin-top:0">Покупки по картам и Google Pay с этого телефона записываются сами — от имени ' + esc(PEOPLE[S.me].name) + ', категория по магазину.</p><div class="stack" style="margin-top:10px"><button class="btn" data-act="finsetup">Настроить уведомления банков</button></div>' + (AndroidFin.openWidget ? '</section><section class="card"><h2>Виджет на рабочем столе</h2><p class="note" style="margin-top:0">Баланс, траты, график, лимит, платежи и другое. Блоки и их порядок выбираешь сам.</p><div class="stack" style="margin-top:10px"><button class="btn" data-act="finwidget">Настроить виджет</button></div>' : '')
       : '<p class="note" style="margin-top:0">Приложение «Финансы» для Android само записывает покупки из уведомлений банков и Google Pay. На iPhone — открой эти настройки с iPhone, там своя инструкция.</p><div class="stack" style="margin-top:10px"><a class="btn" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:#fff" href="https://github.com/roza54468542-lgtm/limity/releases/download/finansy-apk/finansy.apk" target="_blank" rel="noopener">⬇️ Скачать приложение (APK)</a></div>') + '</section>';
     h += '<section class="card"><h2>Аккаунт</h2><div class="kv"><span>Вход</span><b style="overflow:hidden;text-overflow:ellipsis;min-width:0">' + esc(S.email) + '</b></div>' +
       '<div class="kv"><span>По умолчанию траты от</span><b>' + esc(PEOPLE[S.me].name) + '</b></div>' +
@@ -1578,7 +1578,7 @@ function vSettings(){
     var meEm = ''; try { meEm = (firebase.auth().currentUser || {}).email || 'не вошёл'; } catch(x){ meEm = '—'; }
     h += '<section class="card"><h2>Связь с базой</h2><div class="kv"><span>Вошёл как</span><b style="font-size:13px">' + esc(meEm) + '</b></div>' + Object.keys(DIAG).map(function(k){ return '<div class="kv"><span>' + esc(k) + '</span><b style="font-size:13px">' + esc(DIAG[k]) + '</b></div>'; }).join('') +
       '<div class="kv"><span>Стартовая сумма в приложении</span><b>' + (S.settings.startBalance === undefined ? 'нет' : money(+S.settings.startBalance)) + '</b></div>' +
-      '<div class="kv"><span>Снимок на телефоне</span><b>' + (function(){ try { var o = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return o ? new Date(o.at).toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'нет'; } catch(e){ return '—'; } })() + '</b></div><div class="kv"><span>Версия</span><b>v17</b></div></section>';
+      '<div class="kv"><span>Снимок на телефоне</span><b>' + (function(){ try { var o = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return o ? new Date(o.at).toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'нет'; } catch(e){ return '—'; } })() + '</b></div><div class="kv"><span>Версия</span><b>v18</b></div></section>';
   }
   return h;
 }
@@ -2095,6 +2095,7 @@ document.addEventListener('click', function(e){
   if (a === 'ipkey') return ipKey();
   if (a === 'ipcopy') return ipCopy();
   if (a === 'iptest') return ipTest();
+  if (a === 'finwidget'){ if (window.AndroidFin && AndroidFin.openWidget) AndroidFin.openWidget(); return; }
   if (a === 'finsetup'){ if (window.AndroidFin) AndroidFin.openSetup(); return; }
   if (a === 'logout'){ try { localStorage.removeItem(SNAP_KEY); localStorage.removeItem('traty.sb'); } catch(e){} try { if (window.AndroidFin) AndroidFin.setAuth(JSON.stringify({refresh:''})); } catch(x){} if (window.firebase) firebase.auth().signOut(); return; }
 });
@@ -2154,6 +2155,7 @@ function joinPairs(){
 }
 function onData(c, list, meta){
   meta = meta || {};
+  if (!DEMO && meta.cache === false && !meta.snap){ SRV[c] = true; widgetSync(); }
   if (!meta.snap && !DEMO){
     var old = RAW[c];
     // кэш телефона без свежих правок, а в нём меньше, чем мы уже знаем с сервера — ждём ответа сервера
@@ -2211,9 +2213,28 @@ function finSync(){
     AndroidFin.setCats(JSON.stringify((S.cats || []).map(function(c){ return {id:c.id, name:c.name}; })));
   } catch(e){}
 }
+/* Виджет на рабочем столе Android: основа — всё, что до прошлого месяца; операции с from виджет берёт из базы сам */
+var wdT = 0, SRV = {};
+function widgetSync(){
+  if (!window.AndroidFin || !AndroidFin.setWidget || DEMO) return;
+  clearTimeout(wdT); wdT = setTimeout(function(){
+    if (!SRV.tx || !SRV.settings || !SRV.categories || !SRV.plans || !SRV.assets) return;
+    try {
+      var from = shiftMonth(curMonth(), -1) + '-01', base = 0, g = assetGroupsUah();
+      S.tx.forEach(function(t){ if (t.date < from) base += t.type === 'income' ? t.amount : -t.amount; });
+      AndroidFin.setWidget(JSON.stringify({from:from, base:base, start:+S.settings.startBalance || 0, budget:+S.settings.budget || 0, rate:rate(),
+        people:{a:PEOPLE.a.name, n:PEOPLE.n.name, s:PEOPLE.s.name},
+        cats:S.cats.concat(S.icats || []).map(function(c){ return {id:c.id, name:c.name, color:okColor(c.color)}; }),
+        plans:activePlans().slice(0, 8).map(function(p){ return {name:p.name, amount:p.amount, due:nextDue(p), color:(PK[p.kind] || PK.credit).color}; }),
+        usdt:g.usdt, frozen:g.frozenU, other:g.net - balance()}));
+    } catch(e){ console.error(e); }
+  }, 900);
+}
 if (window.AndroidFin){
   document.documentElement.classList.add('apk');
   (function(){ var m = document.querySelector('meta[name=viewport]'); if (m) m.setAttribute('content', 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover'); })();
+  // «+» на виджете: открыть ввод траты, как только приложение готово
+  window.__apkAdd = function(){ var n = 0; (function go1(){ if (shownMain && S.ready.tx && S.ready.cats){ if (!document.querySelector('.sheet.on')) openTx(null); } else if (n++ < 100) setTimeout(go1, 200); })(); };
   // «Назад» на Android: закрыть окно → на главную → свернуть
   window.__apkBack = function(){
     var sh = document.querySelector('.sheet.on'); if (sh){ closeSheet(); return true; }
