@@ -1499,6 +1499,33 @@ function vCapitalMain(){
   return h;
 }
 
+/* iPhone: читать уведомления банков iOS не даёт — покупки присылает автоматизация «Команд» по личной ссылке */
+var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent), FIN_SRV = 'https://limity-okx.roza54468542.workers.dev', IP = {url:'', msg:'', busy:false};
+function vIphone(){
+  function st(n, t){ return '<div class="kv" style="align-items:flex-start;justify-content:flex-start;gap:10px"><b>' + n + '</b><span style="display:block;flex:1;min-width:0">' + t + '</span></div>'; }
+  var h = '<section class="card"><h2>📱 Траты с iPhone</h2><p class="note" style="margin-top:0">Оплаты через Apple Pay будут записываться сами — от имени ' + esc(PEOPLE[S.me].name) + ', категория по магазину. Настраивается один раз в приложении «Команды».</p>';
+  if (!IP.url) return h + '<div class="stack" style="margin-top:10px"><button class="btn" data-act="ipkey"' + (IP.busy ? ' disabled' : '') + '>' + (IP.busy ? 'Подключаю…' : 'Подключить iPhone') + '</button></div>' + (IP.msg ? '<p class="note">' + esc(IP.msg) + '</p>' : '') + '</section>';
+  return h + '<div class="stack" style="margin:10px 0"><button class="btn" data-act="ipcopy">Скопировать мою ссылку</button><button class="btn ghost sm" data-act="iptest"' + (IP.busy ? ' disabled' : '') + '>Проверить связь</button></div>' +
+    (IP.msg ? '<p class="note"><b>' + esc(IP.msg) + '</b></p>' : '') +
+    st(1, 'Открой «Команды» → «Автоматизация» → «+» → «Транзакция» (на новых iOS может называться Wallet).') +
+    st(2, 'Отметь все карты, выбери «Запускать сразу» и нажми «Далее» → «Новая пустая автоматизация».') +
+    st(3, 'Добавь действие «Получить содержимое URL» и вставь ссылку.') +
+    st(4, 'Раскрой действие стрелкой: метод POST, тело запроса JSON.') +
+    st(5, 'Добавь текстовое поле <b>amount</b>. Значение: «Входные данные команды», нажми на них и выбери «Сумма».') +
+    st(6, 'Добавь текстовое поле <b>merchant</b>. Значение: «Входные данные команды» → «Продавец». Нажми «Готово».') +
+    '<p class="note">Оплату пластиковой картой Apple Pay не видит. Если банк шлёт СМС, сделай вторую автоматизацию: «Сообщение» → отправитель банк → та же ссылка, POST, JSON, одно поле <b>text</b> = «Входные данные команды». Одна покупка дважды не запишется. Ссылка личная: по ней можно только добавить трату.</p></section>';
+}
+function ipCall(p){ IP.busy = true; IP.msg = ''; queueRender(); return p.then(function(r){ return r.json(); }).catch(function(){ return {ok:false, error:'Нет связи с сервером. Попробуй ещё раз.'}; }).then(function(j){ IP.busy = false; return j; }); }
+function ipKey(){
+  var u = window.firebase && firebase.auth().currentUser; if (!u) return;
+  ipCall(u.getIdToken().then(function(t){ return fetch(FIN_SRV + '/fin/key', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({idToken:t})}); }))
+    .then(function(j){ if (j.ok) IP.url = j.url; else IP.msg = j.error || 'Не получилось'; queueRender(); });
+}
+function ipTest(){ ipCall(fetch(IP.url + '&test=1')).then(function(j){ IP.msg = j.ok ? '✅ Связь есть, траты будут записываться' : '⚠️ ' + (j.error || 'Не получилось'); queueRender(); }); }
+function ipCopy(){
+  function no(){ window.prompt('Скопируй ссылку', IP.url); }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(IP.url).then(function(){ toast('Ссылка скопирована'); }, no); else no();
+}
 function vSettings(){
   var counts = {}; S.tx.forEach(function(t){ if (t.cat) counts[t.cat] = (counts[t.cat] || 0) + 1; });
   var h = '<section class="card"><h2>Оформление</h2><div class="themes">' + THEMES.map(function(t){
@@ -1540,16 +1567,17 @@ function vSettings(){
     h += '<section class="card"><h2>Демо-режим</h2><p class="note" style="margin-top:0">Сейчас данные с примерами и хранятся только на этом устройстве. Когда подключишь базу Firebase в файле config.js, приложение станет общим для двоих.</p>' +
       '<div class="stack" style="margin-top:12px"><button class="btn ghost sm" data-act="reset">Вернуть примеры</button></div></section>';
   } else {
+    if (IOS && !window.AndroidFin) h += vIphone(); else
     h += '<section class="card"><h2>📱 Траты из уведомлений</h2>' + (window.AndroidFin
       ? '<p class="note" style="margin-top:0">Покупки по картам и Google Pay с этого телефона записываются сами — от имени ' + esc(PEOPLE[S.me].name) + ', категория по магазину.</p><div class="stack" style="margin-top:10px"><button class="btn" data-act="finsetup">Настроить уведомления банков</button></div>'
-      : '<p class="note" style="margin-top:0">Приложение «Финансы» для Android само записывает покупки из уведомлений банков и Google Pay — у тебя и у Насти.</p><div class="stack" style="margin-top:10px"><a class="btn" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:#fff" href="https://github.com/roza54468542-lgtm/limity/releases/download/finansy-apk/finansy.apk" target="_blank" rel="noopener">⬇️ Скачать приложение (APK)</a></div>') + '</section>';
+      : '<p class="note" style="margin-top:0">Приложение «Финансы» для Android само записывает покупки из уведомлений банков и Google Pay. На iPhone — открой эти настройки с iPhone, там своя инструкция.</p><div class="stack" style="margin-top:10px"><a class="btn" style="display:flex;align-items:center;justify-content:center;text-decoration:none;color:#fff" href="https://github.com/roza54468542-lgtm/limity/releases/download/finansy-apk/finansy.apk" target="_blank" rel="noopener">⬇️ Скачать приложение (APK)</a></div>') + '</section>';
     h += '<section class="card"><h2>Аккаунт</h2><div class="kv"><span>Вход</span><b style="overflow:hidden;text-overflow:ellipsis;min-width:0">' + esc(S.email) + '</b></div>' +
       '<div class="kv"><span>По умолчанию траты от</span><b>' + esc(PEOPLE[S.me].name) + '</b></div>' +
       '<div class="stack" style="margin-top:12px"><button class="btn danger" data-act="logout">Выйти</button></div></section>';
     var meEm = ''; try { meEm = (firebase.auth().currentUser || {}).email || 'не вошёл'; } catch(x){ meEm = '—'; }
     h += '<section class="card"><h2>Связь с базой</h2><div class="kv"><span>Вошёл как</span><b style="font-size:13px">' + esc(meEm) + '</b></div>' + Object.keys(DIAG).map(function(k){ return '<div class="kv"><span>' + esc(k) + '</span><b style="font-size:13px">' + esc(DIAG[k]) + '</b></div>'; }).join('') +
       '<div class="kv"><span>Стартовая сумма в приложении</span><b>' + (S.settings.startBalance === undefined ? 'нет' : money(+S.settings.startBalance)) + '</b></div>' +
-      '<div class="kv"><span>Снимок на телефоне</span><b>' + (function(){ try { var o = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return o ? new Date(o.at).toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'нет'; } catch(e){ return '—'; } })() + '</b></div><div class="kv"><span>Версия</span><b>v15</b></div></section>';
+      '<div class="kv"><span>Снимок на телефоне</span><b>' + (function(){ try { var o = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); return o ? new Date(o.at).toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : 'нет'; } catch(e){ return '—'; } })() + '</b></div><div class="kv"><span>Версия</span><b>v16</b></div></section>';
   }
   return h;
 }
@@ -2063,6 +2091,9 @@ document.addEventListener('click', function(e){
   if (a === 'budget') return editBudget();
   if (a === 'rate') return editRate();
   if (a === 'reset'){ store.reset(); toast('Примеры возвращены'); return; }
+  if (a === 'ipkey') return ipKey();
+  if (a === 'ipcopy') return ipCopy();
+  if (a === 'iptest') return ipTest();
   if (a === 'finsetup'){ if (window.AndroidFin) AndroidFin.openSetup(); return; }
   if (a === 'logout'){ try { localStorage.removeItem(SNAP_KEY); localStorage.removeItem('traty.sb'); } catch(e){} try { if (window.AndroidFin) AndroidFin.setAuth(JSON.stringify({refresh:''})); } catch(x){} if (window.firebase) firebase.auth().signOut(); return; }
 });

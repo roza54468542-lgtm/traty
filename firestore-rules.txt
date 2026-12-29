@@ -11,6 +11,16 @@ service cloud.firestore {
     match /{document=**} {
       allow read, write: if isUs();
     }
+    // траты с iPhone: бот может только добавить трату ip-… и прочитать категории
+    match /tx/{id} {
+      allow get, create: if request.auth != null
+        && request.auth.token.email == 'p2p-bot@traty.app'
+        && id.matches('ip-[an]-[ps]-[0-9]+-[0-9]+(-[0-9]+)?');
+    }
+    match /categories/{id} {
+      allow read: if request.auth != null
+        && request.auth.token.email == 'p2p-bot@traty.app';
+    }
     // бот «Лимитов»: в 00:00 записывает профит P2P за день — только свои записи p2p-ДАТА
     match /tx/{id} {
       allow read, write: if request.auth != null
