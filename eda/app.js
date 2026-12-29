@@ -395,7 +395,7 @@ if (DEMO) { S.me = S.who = Q.get('as') === 'n' ? 'n' : 'a'; store = demoStore();
 else {
   const b = `https://www.gstatic.com/firebasejs/${FB_VER}/firebase-`;
   script(b + 'app-compat.js').then(() => Promise.all([script(b + 'auth-compat.js'), script(b + 'firestore-compat.js')])).then(async () => {
-    firebase.initializeApp(CFG.firebase); const db = firebase.firestore(); await db.enablePersistence({ synchronizeTabs: true }).catch(() => {}); let on = false;
+    firebase.initializeApp(CFG.firebase); const db = firebase.firestore(); if (!window.__FRESH) await Promise.race([db.enablePersistence({ synchronizeTabs: true }).catch(() => {}), new Promise(r => setTimeout(r, 2500))]); let on = false;
     firebase.auth().onAuthStateChanged(u => { if (!u) return show('login'); if (on) return; on = true; S.email = u.email || ''; S.me = S.who = S.email.toLowerCase() === PEOPLE.n.email ? 'n' : 'a'; show('splash'); store = fbStore(db); store.listen(onData); });
   }).catch(e => { console.warn(e); $('#splashTxt').textContent = 'Не получилось подключиться. Проверь интернет и открой приложение снова.'; });
   setTimeout(() => { if (!$('#splash').hidden) $('#splashTxt').textContent = 'Долго загружается. Проверь интернет, закрой и открой приложение.'; }, 12000);
